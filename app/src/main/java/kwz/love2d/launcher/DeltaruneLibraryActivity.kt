@@ -431,7 +431,7 @@ class DeltaruneLibraryActivity : AppCompatActivity() {
 
         if (config.isFile) {
             val existing = config.readText()
-            if (!existing.startsWith(marker)) {
+            val isLauncherConfig = existing.startsWith(marker) ||\n                existing.startsWith("# KristalLauncher default touchscreen controls for DELTARUNE.")\n            if (!isLauncherConfig) {
                 if (!Regex("(?m)^\\s*touch_controls\\s*=").containsMatchIn(existing)) {
                     config.appendText("\ntouch_controls = on\n")
                 }
