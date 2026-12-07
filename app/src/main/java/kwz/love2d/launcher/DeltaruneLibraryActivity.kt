@@ -26,6 +26,7 @@ import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.FileOutputStream
 import java.util.Locale
+import java.security.MessageDigest
 
 /** DELTARUNE chapter launcher backed by the embedded gmRunner runtime. */
 class DeltaruneLibraryActivity : AppCompatActivity() {
@@ -283,6 +284,13 @@ class DeltaruneLibraryActivity : AppCompatActivity() {
         val folderName = chapter.chapterNumber?.let { "Chapter$it" }
             ?: chapter.folderName.replace(Regex("[^A-Za-z0-9._-]"), "_").ifBlank { "Game" }
         val destination = File(base, folderName)
+        val marker = File(base, ".$folderName.mods-state")
+        val signature = chapterWorkSignature(rootUri, source, chapter)
+        val readyData = File(destination, chapter.dataFileName)
+        if (destination.isDirectory && readyData.isFile && marker.isFile &&
+            runCatching { marker.readText() == signature }.getOrDefault(false)
+        ) return destination
+
         if (destination.exists() && !destination.deleteRecursively()) {
             error("No se pudo limpiar la copia anterior")
         }
@@ -308,11 +316,52 @@ class DeltaruneLibraryActivity : AppCompatActivity() {
                     "El mod dejó un data.win incompatible. Se descartó la copia de trabajo."
                 }
             }
+            marker.writeText(signature)
         } catch (error: Exception) {
             destination.deleteRecursively()
+            marker.delete()
             throw error
         }
         return destination
+    }
+
+    private fun chapterWorkSignature(rootUri: Uri, source: DocumentFile, chapter: DeltaruneChapter): String {
+        val parts = mutableListOf(
+            rootUri.toString(),
+            chapter.folderName,
+            chapter.dataFileName,
+            source.lastModified().toString(),
+            source.length().toString()
+        )
+        val data = source.findFile(chapter.dataFileName)
+        parts += data?.lastModified()?.toString().orEmpty()
+        parts += data?.length()?.toString().orEmpty()
+
+        val root = DocumentFile.fromTreeUri(this, rootUri)
+        val mods = root?.findFile("mods")
+        val prefs = getSharedPreferences("deltarune_mods", MODE_PRIVATE)
+        val categories = buildList {
+            add("Global")
+            chapter.chapterNumber?.let { add("Chapter$it") }
+        }
+        categories.forEach { category ->
+            val folder = mods?.findFile(category) ?: return@forEach
+            folder.listFiles().asSequence()
+                .filter { it.isDirectory && !it.name.orEmpty().startsWith(".") }
+                .sortedBy { it.name.orEmpty().lowercase(Locale.ROOT) }
+                .forEach { mod ->
+                    val name = mod.name.orEmpty()
+                    if (prefs.getBoolean(DeltaruneModManager.enabledKey(category, name), false)) {
+                        parts += category
+                        parts += name
+                        parts += mod.lastModified().toString()
+                        parts += mod.length().toString()
+                    }
+                }
+        }
+        val digest = MessageDigest.getInstance("SHA-256")
+            .digest(parts.joinToString("\u0000").toByteArray(Charsets.UTF_8))
+        return digest.joinToString("") { "%02x".format(it) }
     }
 
     private fun copyDocument(source: DocumentFile, destination: File) {
