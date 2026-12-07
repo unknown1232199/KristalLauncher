@@ -240,6 +240,18 @@ class DeltaruneLibraryActivity : AppCompatActivity() {
         }
         if (!destination.mkdirs()) error("No se pudo crear la carpeta del capítulo")
         copyDocument(source, destination)
+
+        // DELTARUNE keeps shared music outside the chapter folders. Copy it
+        // alongside the chapter data so the runtime can resolve its audio assets.
+        val gameRoot = DocumentFile.fromTreeUri(this, rootUri)
+            ?: error("No se puede abrir la carpeta principal de DELTARUNE")
+        val musicFolder = gameRoot.listFiles().firstOrNull { folder ->
+            folder.isDirectory && folder.name.equals("mus", ignoreCase = true)
+        }
+        if (musicFolder != null) {
+            copyDocument(musicFolder, File(destination, musicFolder.name ?: "mus"))
+        }
+
         require(File(destination, chapter.dataFileName).isFile) {
             "No se copió el archivo principal del juego"
         }
