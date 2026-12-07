@@ -63,11 +63,14 @@ object DeltaruneDataWinReader {
                 if (child.isDirectory) {
                     walk(child, ancestors + name, depth + 1)
                 } else if (isDataFileName(name)) {
-                    val folder = ancestors.lastOrNull() ?: root.name.orEmpty()
+                    // Only chapter folders are playable entries. DELTARUNE also contains
+                    // resource directories such as "mus", which must never count as chapters.
+                    val chapterFolder = ancestors.lastOrNull { parseChapterNumber(it) != null }
+                        ?: continue
                     candidates += Candidate(
                         uri = child.uri,
                         fileName = name,
-                        folderName = folder,
+                        folderName = chapterFolder,
                         pathNames = ancestors
                     )
                 }
