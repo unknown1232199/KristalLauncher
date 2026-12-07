@@ -64,18 +64,18 @@ class DeltaruneLibraryActivity : AppCompatActivity() {
         })
 
         statusView = TextView(this).apply {
-            text = "Seleccioná la carpeta que contiene los capítulos instalados."
+            text = "Capítulos detectados: 0"
             textSize = 14f
             setPadding(0, dp(12), 0, dp(12))
         }
         root.addView(statusView)
 
         root.addView(Button(this).apply {
-            text = "Seleccionar carpeta de DELTARUNE"
+            text = "SELECCIONAR CARPETA DE DELTARUNE"
             setOnClickListener { folderPicker.launch(selectedRoot) }
         })
         root.addView(Button(this).apply {
-            text = "Mods · administrar e importar"
+            text = "MODS · ADMINISTRAR E IMPORTAR"
             setOnClickListener {
                 if (selectedRoot == null) {
                     statusView.text = "Primero seleccioná la carpeta principal de DELTARUNE."
@@ -108,7 +108,7 @@ class DeltaruneLibraryActivity : AppCompatActivity() {
 
     private fun scanSelectedFolder() {
         val uri = selectedRoot ?: return
-        statusView.text = "Analizando archivos GameMaker…"
+        statusView.text = "Analizando capítulos…"
         resultsContainer.removeAllViews()
         lifecycleScope.launch {
             try {
@@ -144,18 +144,18 @@ class DeltaruneLibraryActivity : AppCompatActivity() {
             textSize = 15f
             text = buildString {
                 append(chapter.title)
-                append("\\nCarpeta: ")
+                append("\nCarpeta: ")
                 append(chapter.folderName)
-                append("\\nArchivo: ")
+                append("\nArchivo: ")
                 append(chapter.dataFileName)
-                append("\\nTamaño: ")
+                append("\nTamaño: ")
                 append(String.format(Locale.ROOT, "%.1f MB", chapter.sizeBytes / (1024f * 1024f)))
-                append("\\nBytecode: ")
+                append("\nBytecode: ")
                 append(if (chapter.hasBytecode) "presente" else "ausente (YYC)")
             }
         })
         card.addView(Button(this).apply {
-            text = if (chapter.hasBytecode) "Jugar" else "No compatible (YYC)"
+            text = if (chapter.hasBytecode) "JUGAR" else "NO COMPATIBLE (YYC)"
             isEnabled = chapter.hasBytecode
             setOnClickListener { launchChapter(chapter, this) }
         })
@@ -165,7 +165,7 @@ class DeltaruneLibraryActivity : AppCompatActivity() {
     private fun launchChapter(chapter: DeltaruneChapter, button: Button) {
         val rootUri = selectedRoot ?: return
         button.isEnabled = false
-        button.text = "Preparando capítulo…"
+        button.text = "PREPARANDO CAPÍTULO…"
         statusView.text = "Copiando el capítulo al motor integrado…"
         lifecycleScope.launch {
             try {
@@ -177,14 +177,14 @@ class DeltaruneLibraryActivity : AppCompatActivity() {
                         .putExtra(org.gmrunner.app.GameActivity.EXTRA_GAME, gameDirectory.absolutePath)
                 )
                 button.isEnabled = true
-                button.text = "Jugar"
+                button.text = "JUGAR"
                 statusView.text = "Ejecutando ${chapter.title}"
             } catch (error: CancellationException) {
                 throw error
             } catch (error: Exception) {
                 statusView.text = "No se pudo preparar el capítulo: ${error.message ?: error.javaClass.simpleName}"
                 button.isEnabled = true
-                button.text = "Reintentar"
+                button.text = "REINTENTAR"
             }
         }
     }
