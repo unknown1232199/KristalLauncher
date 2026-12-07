@@ -14,9 +14,6 @@ import java.util.Locale
 
 /**
  * Finds and validates GameMaker data.win containers without extracting or changing them.
- *
- * GameMaker files use an IFF-style FORM container. Each child chunk has a four-byte
- * identifier followed by a little-endian 32-bit payload length.
  */
 object DeltaruneDataWinReader {
 
@@ -77,7 +74,6 @@ object DeltaruneDataWinReader {
             }
         }
 
-        // Include the selected folder itself when it is a chapter folder.
         walk(root, listOfNotNull(root.name), 0)
 
         val chapters = candidates.mapNotNull { candidate ->
@@ -106,7 +102,8 @@ object DeltaruneDataWinReader {
                         sizeBytes = size,
                         formSizeBytes = header.formSizeBytes,
                         chunkNames = header.chunkNames,
-                        hasBytecode = header.hasBytecode
+                        hasBytecode = header.hasBytecode,
+                        pathNames = candidate.pathNames
                     )
                 }
             } catch (_: Exception) {
@@ -122,10 +119,6 @@ object DeltaruneDataWinReader {
         ScanResult(chapters, rejected.distinct())
     }
 
-    /**
-     * Reads only the FORM and chunk headers. Large texture/audio/code payloads are skipped,
-     * so scanning a multi-gigabyte data.win does not load it into memory.
-     */
     fun readHeader(input: InputStream, fileLength: Long = -1L): DataWinHeader {
         val data = DataInputStream(BufferedInputStream(input))
         val signature = readAscii(data, 4)
@@ -160,15 +153,13 @@ object DeltaruneDataWinReader {
         return DataWinHeader(formSizeBytes = formSize, chunkNames = chunks)
     }
 
-    private fun isDataFileName(name: String): Boolean {
-        return name.equals("data.win", ignoreCase = true) ||
+    private fun isDataFileName(name: String): Boolean =
+        name.equals("data.win", ignoreCase = true) ||
             name.equals("game.ios", ignoreCase = true) ||
             name.equals("game.unx", ignoreCase = true)
-    }
 
-    private fun parseChapterNumber(folderName: String): Int? {
-        return chapterPattern.find(folderName)?.groupValues?.getOrNull(1)?.toIntOrNull()
-    }
+    private fun parseChapterNumber(folderName: String): Int? =
+        chapterPattern.find(folderName)?.groupValues?.getOrNull(1)?.toIntOrNull()
 
     private fun readAscii(input: DataInputStream, count: Int): String {
         val bytes = ByteArray(count)

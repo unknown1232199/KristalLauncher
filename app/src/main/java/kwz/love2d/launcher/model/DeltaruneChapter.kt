@@ -3,9 +3,7 @@ package kwz.love2d.launcher.model
 import android.net.Uri
 
 /**
- * A read-only index entry for one installed DELTARUNE/GameMaker chapter.
- *
- * This describes the data.win container only. It is not a playable runtime package.
+ * Indexed GameMaker chapter. pathNames identifies its parent folder below the selected SAF root.
  */
 data class DeltaruneChapter(
     val title: String,
@@ -16,7 +14,8 @@ data class DeltaruneChapter(
     val sizeBytes: Long,
     val formSizeBytes: Long,
     val chunkNames: List<String>,
-    val hasBytecode: Boolean
+    val hasBytecode: Boolean,
+    val pathNames: List<String> = emptyList()
 ) {
     val isYycBuild: Boolean
         get() = !hasBytecode

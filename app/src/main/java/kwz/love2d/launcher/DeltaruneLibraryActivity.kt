@@ -10,20 +10,23 @@ import android.widget.ScrollView
 import android.widget.TextView
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
+import androidx.documentfile.provider.DocumentFile
 import androidx.lifecycle.lifecycleScope
 import kwz.love2d.launcher.model.DeltaruneChapter
 import kwz.love2d.launcher.util.DeltaruneDataWinReader
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.File
+import java.io.FileOutputStream
 import java.util.Locale
 
-/**
- * Read-only DELTARUNE chapter index. This screen does not launch GameMaker games.
- */
+/** DELTARUNE library backed by the embedded gmRunner GameMaker runtime. */
 class DeltaruneLibraryActivity : AppCompatActivity() {
 
     private lateinit var statusView: TextView
-    private lateinit var resultsView: TextView
+    private lateinit var resultsContainer: LinearLayout
     private var selectedRoot: Uri? = null
 
     private val folderPicker = registerForActivityResult(
@@ -54,13 +57,11 @@ class DeltaruneLibraryActivity : AppCompatActivity() {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(20), dp(20), dp(20), dp(20))
         }
-
-        val title = TextView(this).apply {
+        root.addView(TextView(this).apply {
             text = "DELTARUNE"
             textSize = 24f
             gravity = Gravity.CENTER_VERTICAL
-        }
-        root.addView(title)
+        })
 
         statusView = TextView(this).apply {
             text = "Seleccioná la carpeta que contiene los capítulos instalados."
@@ -69,13 +70,11 @@ class DeltaruneLibraryActivity : AppCompatActivity() {
         }
         root.addView(statusView)
 
-        val selectButton = Button(this).apply {
+        root.addView(Button(this).apply {
             text = "Seleccionar carpeta de DELTARUNE"
             setOnClickListener { folderPicker.launch(selectedRoot) }
-        }
-        root.addView(selectButton)
-
-        val modsButton = Button(this).apply {
+        })
+        root.addView(Button(this).apply {
             text = "Mods · administrar e importar"
             setOnClickListener {
                 if (selectedRoot == null) {
@@ -84,32 +83,21 @@ class DeltaruneLibraryActivity : AppCompatActivity() {
                     startActivity(Intent(this@DeltaruneLibraryActivity, DeltaruneModsActivity::class.java))
                 }
             }
-        }
-        root.addView(modsButton)
+        })
 
-        resultsView = TextView(this).apply {
-            textSize = 15f
+        resultsContainer = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
             setPadding(0, dp(16), 0, dp(16))
         }
-        val scroll = ScrollView(this).apply {
-            addView(resultsView)
-        }
-        root.addView(
-            scroll,
-            LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                0,
-                1f
-            )
-        )
+        val scroll = ScrollView(this).apply { addView(resultsContainer) }
+        root.addView(scroll, LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f
+        ))
 
         setContentView(root)
         supportActionBar?.setDisplayHomeAsUpEnabled(true)
-
         selectedRoot = getSharedPreferences(PREFS, MODE_PRIVATE)
-            .getString(KEY_ROOT_URI, null)
-            ?.let(Uri::parse)
-
+            .getString(KEY_ROOT_URI, null)?.let(Uri::parse)
         if (selectedRoot != null) scanSelectedFolder()
     }
 
@@ -120,9 +108,8 @@ class DeltaruneLibraryActivity : AppCompatActivity() {
 
     private fun scanSelectedFolder() {
         val uri = selectedRoot ?: return
-        statusView.text = "Analizando archivos data.win…"
-        resultsView.text = ""
-
+        statusView.text = "Analizando archivos GameMaker…"
+        resultsContainer.removeAllViews()
         lifecycleScope.launch {
             try {
                 val result = DeltaruneDataWinReader.scan(this@DeltaruneLibraryActivity, uri)
@@ -131,18 +118,12 @@ class DeltaruneLibraryActivity : AppCompatActivity() {
                 } else {
                     "Capítulos detectados: ${result.chapters.size}"
                 }
-                resultsView.text = buildString {
-                    result.chapters.forEachIndexed { index, chapter ->
-                        if (index > 0) append("\n\n")
-                        appendChapter(chapter)
-                    }
-                    if (result.rejectedFiles.isNotEmpty()) {
-                        append("\n\nArchivos ignorados: ")
-                        append(result.rejectedFiles.joinToString())
-                    }
-                    if (result.chapters.isEmpty()) {
-                        append("Verificá que hayas elegido la carpeta que contiene chapter1_windows, chapter2_windows, etc.")
-                    }
+                result.chapters.forEach(::addChapterRow)
+                if (result.rejectedFiles.isNotEmpty()) {
+                    resultsContainer.addView(TextView(this@DeltaruneLibraryActivity).apply {
+                        text = "Archivos ignorados: ${result.rejectedFiles.joinToString()}"
+                        textSize = 12f
+                    })
                 }
             } catch (error: CancellationException) {
                 throw error
@@ -154,19 +135,97 @@ class DeltaruneLibraryActivity : AppCompatActivity() {
         }
     }
 
-    private fun StringBuilder.appendChapter(chapter: DeltaruneChapter) {
-        append(chapter.title)
-        append("\nCarpeta: ")
-        append(chapter.folderName)
-        append("\nArchivo: ")
-        append(chapter.dataFileName)
-        append("\nTamaño: ")
-        append(String.format(Locale.ROOT, "%.1f MB", chapter.sizeBytes / (1024f * 1024f)))
-        append("\nFormato: GameMaker FORM")
-        append("\nCódigo: ")
-        append(if (chapter.hasBytecode) "Bytecode incluido" else "Sin chunk CODE (posible compilación YYC)")
-        append("\nChunks: ")
-        append(chapter.chunkNames.joinToString(", "))
+    private fun addChapterRow(chapter: DeltaruneChapter) {
+        val card = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(12), dp(12), dp(12), dp(12))
+        }
+        card.addView(TextView(this).apply {
+            textSize = 15f
+            text = buildString {
+                append(chapter.title)
+                append("\\nCarpeta: ")
+                append(chapter.folderName)
+                append("\\nArchivo: ")
+                append(chapter.dataFileName)
+                append("\\nTamaño: ")
+                append(String.format(Locale.ROOT, "%.1f MB", chapter.sizeBytes / (1024f * 1024f)))
+                append("\\nBytecode: ")
+                append(if (chapter.hasBytecode) "presente" else "ausente (YYC)")
+            }
+        })
+        card.addView(Button(this).apply {
+            text = if (chapter.hasBytecode) "Jugar" else "No compatible (YYC)"
+            isEnabled = chapter.hasBytecode
+            setOnClickListener { launchChapter(chapter, this) }
+        })
+        resultsContainer.addView(card)
+    }
+
+    private fun launchChapter(chapter: DeltaruneChapter, button: Button) {
+        val rootUri = selectedRoot ?: return
+        button.isEnabled = false
+        button.text = "Preparando capítulo…"
+        statusView.text = "Copiando el capítulo al motor integrado…"
+        lifecycleScope.launch {
+            try {
+                val gameDirectory = withContext(Dispatchers.IO) {
+                    copyChapterTree(rootUri, chapter)
+                }
+                startActivity(
+                    Intent(this@DeltaruneLibraryActivity, org.gmrunner.app.GameActivity::class.java)
+                        .putExtra(org.gmrunner.app.GameActivity.EXTRA_GAME, gameDirectory.absolutePath)
+                )
+                button.isEnabled = true
+                button.text = "Jugar"
+                statusView.text = "Ejecutando ${chapter.title}"
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                statusView.text = "No se pudo preparar el capítulo: ${error.message ?: error.javaClass.simpleName}"
+                button.isEnabled = true
+                button.text = "Reintentar"
+            }
+        }
+    }
+
+    private fun copyChapterTree(rootUri: Uri, chapter: DeltaruneChapter): File {
+        var source = DocumentFile.fromTreeUri(this, rootUri)
+            ?: error("No se puede abrir la carpeta seleccionada")
+        chapter.pathNames.drop(1).forEach { segment ->
+            source = source.findFile(segment) ?: error("No se encontró la carpeta $segment")
+        }
+        require(source.isDirectory) { "La carpeta del capítulo no es válida" }
+
+        val base = File(getExternalFilesDir(null) ?: filesDir, "gmrunner")
+        if (!base.exists() && !base.mkdirs()) error("No se pudo crear la carpeta privada del motor")
+        val folderName = chapter.chapterNumber?.let { "Chapter$it" }
+            ?: chapter.folderName.replace(Regex("[^A-Za-z0-9._-]"), "_").ifBlank { "Game" }
+        val destination = File(base, folderName)
+        if (destination.exists() && !destination.deleteRecursively()) {
+            error("No se pudo limpiar la copia anterior del capítulo")
+        }
+        if (!destination.mkdirs()) error("No se pudo crear la carpeta del capítulo")
+        copyDocument(source, destination)
+        require(File(destination, chapter.dataFileName).isFile) {
+            "No se copió el archivo principal del juego"
+        }
+        return destination
+    }
+
+    private fun copyDocument(source: DocumentFile, destination: File) {
+        if (source.isDirectory) {
+            if (!destination.exists() && !destination.mkdirs()) error("No se pudo crear ${destination.name}")
+            source.listFiles().forEach { child ->
+                val name = child.name ?: return@forEach
+                val safeName = name.replace("/", "_").replace("\\\\", "_")
+                copyDocument(child, File(destination, safeName))
+            }
+        } else {
+            contentResolver.openInputStream(source.uri)?.use { input ->
+                FileOutputStream(destination).use { output -> input.copyTo(output) }
+            } ?: error("No se pudo leer ${source.name}")
+        }
     }
 
     private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
