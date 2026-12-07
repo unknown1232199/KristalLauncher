@@ -210,12 +210,12 @@ object DeltaruneModManager {
     }
 
     private fun inferPatchTarget(path: String): String {
-        val withoutPatchExtension = path.replace(Regex("""(?i)\\.(xdelta|vcdiff|g3mpatch|csx)$"""), "")
+        val withoutPatchExtension = path.replace(Regex("""(?i)\.(xdelta|vcdiff|g3mpatch|csx)$"""), "")
         val fileName = withoutPatchExtension.substringAfterLast('/')
         if (fileName.equals("data.win", true)) return withoutPatchExtension
-        val segments = withoutPatchExtension.replace('\\\\', '/').split('/')
+        val segments = withoutPatchExtension.replace('\\', '/').split('/')
         val chapterIndex = segments.indexOfFirst {
-            Regex("""chapter\\s*[_-]?\\d+(?:_windows)?""", RegexOption.IGNORE_CASE).matches(it)
+            Regex("""chapter\s*[_-]?\d+(?:_windows)?""", RegexOption.IGNORE_CASE).matches(it)
         }
         return if (chapterIndex >= 0) {
             segments.take(chapterIndex + 1).joinToString("/") + "/data.win"
