@@ -17,6 +17,7 @@ import androidx.documentfile.provider.DocumentFile
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.withContext
 import kwz.love2d.launcher.util.DeltaruneModManager
 import org.json.JSONObject
@@ -33,6 +34,8 @@ class DeltaruneModsActivity : AppCompatActivity() {
     private var rootUri: Uri? = null
     private var selectedCategory = "Global"
     private var pendingCategory = "Global"
+    private var refreshJob: Job? = null
+    private var refreshGeneration = 0
 
     private val importPicker = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
@@ -383,58 +386,89 @@ class DeltaruneModsActivity : AppCompatActivity() {
     }
 
     private fun refreshMods() {
-        content.removeAllViews()
-        val folder = categoryDocument(selectedCategory)
-        val mods = folder?.listFiles()?.filter { it.isDirectory && !it.name.orEmpty().startsWith(".") }.orEmpty()
-        content.addView(TextView(this).apply {
-            text = "$selectedCategory · ${mods.size} mods"
-            textSize = 18f
-            setPadding(0, dp(12), 0, dp(8))
-        })
-        if (mods.isEmpty()) {
-            content.addView(TextView(this).apply {
-                text = "Todavía no hay mods. Importá un ZIP o buscá uno en GameBanana."
-                setPadding(0, dp(8), 0, dp(8))
-            })
-        }
-        mods.sortedBy { it.name?.lowercase(Locale.ROOT) }.forEach { mod ->
-            val enabled = getSharedPreferences("deltarune_mods", MODE_PRIVATE)
-                .getBoolean(DeltaruneModManager.enabledKey(selectedCategory, mod.name.orEmpty()), false)
-            val info = runCatching { DeltaruneModManager.inspect(this, mod) }.getOrNull()
-            val row = LinearLayout(this).apply {
-                orientation = LinearLayout.VERTICAL
-                setPadding(dp(12), dp(10), dp(12), dp(10))
-                background = getDrawable(android.R.drawable.dialog_holo_light_frame)
+        val category = selectedCategory
+        val generation = ++refreshGeneration
+        refreshJob?.cancel()
+        status.text = "Cargando mods de $category…"
+        refreshJob = lifecycleScope.launch {
+            val rows = withContext(Dispatchers.IO) {
+                val folder = categoryDocument(category)
+                folder?.listFiles()
+                    ?.asSequence()
+                    ?.filter { it.isDirectory && !it.name.orEmpty().startsWith(".") }
+                    ?.mapNotNull { mod ->
+                        val name = mod.name ?: return@mapNotNull null
+                        val info = runCatching { DeltaruneModManager.inspect(this@DeltaruneModsActivity, mod) }.getOrNull()
+                        val enabled = getSharedPreferences("deltarune_mods", MODE_PRIVATE)
+                            .getBoolean(DeltaruneModManager.enabledKey(category, name), false)
+                        Triple(mod, info, enabled)
+                    }
+                    ?.sortedBy { it.first.name.orEmpty().lowercase(Locale.ROOT) }
+                    ?.toList()
+                    .orEmpty()
             }
-            row.addView(TextView(this).apply {
-                text = info?.let { "${it.name} · ${it.version}" } ?: (mod.name ?: "Paquete inválido")
-                textSize = 16f
+            if (generation != refreshGeneration || category != selectedCategory) return@launch
+            content.removeAllViews()
+            content.addView(TextView(this@DeltaruneModsActivity).apply {
+                text = "$category · ${rows.size} mods"
+                textSize = 18f
+                setPadding(0, dp(12), 0, dp(8))
             })
-            row.addView(TextView(this).apply {
-                text = if (info == null) "Paquete Deltamod inválido" else {
-                    val types = info.patches.groupBy { it.type }.entries.joinToString { "${it.key}: ${it.value.size}" }
-                    "${if (enabled) "Activado" else "Desactivado"} · ${info.authors} · $types"
+            if (rows.isEmpty()) {
+                content.addView(TextView(this@DeltaruneModsActivity).apply {
+                    text = "Todavía no hay mods. Importá un ZIP o una carpeta."
+                    setPadding(0, dp(8), 0, dp(8))
+                })
+            }
+            rows.forEach { (mod, info, enabled) ->
+                val modName = mod.name.orEmpty()
+                val row = LinearLayout(this@DeltaruneModsActivity).apply {
+                    orientation = LinearLayout.VERTICAL
+                    setPadding(dp(12), dp(10), dp(12), dp(10))
+                    background = getDrawable(android.R.drawable.dialog_holo_light_frame)
                 }
-                textSize = 12f
-            })
-            val buttons = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-            buttons.addView(Button(this@DeltaruneModsActivity).apply {
-                text = if (enabled) "Desactivar" else "Activar"
-                isEnabled = info != null
-                setOnClickListener {
-                    getSharedPreferences("deltarune_mods", MODE_PRIVATE).edit()
-                        .putBoolean(DeltaruneModManager.enabledKey(selectedCategory, mod.name.orEmpty()), !enabled).apply()
-                    refreshMods()
-                }
-            }, LinearLayout.LayoutParams(0, dp(44), 1f))
-            buttons.addView(Button(this@DeltaruneModsActivity).apply {
-                text = "Eliminar"
-                setOnClickListener { confirmDelete(mod) }
-            }, LinearLayout.LayoutParams(0, dp(44), 1f))
-            row.addView(buttons)
-            content.addView(row, LinearLayout.LayoutParams(-1, -2).apply {
-                bottomMargin = dp(8)
-            })
+                row.addView(TextView(this@DeltaruneModsActivity).apply {
+                    text = info?.let { "${it.name} · ${it.version}" } ?: modName
+                    textSize = 16f
+                })
+                row.addView(TextView(this@DeltaruneModsActivity).apply {
+                    text = if (info == null) "No se pudo analizar este paquete" else {
+                        val types = info.patches.groupBy { it.type }.entries.joinToString { "${it.key}: ${it.value.size}" }
+                        "${if (enabled) "Activado" else "Desactivado"} · ${info.authors} · $types"
+                    }
+                    textSize = 12f
+                })
+                val buttons = LinearLayout(this@DeltaruneModsActivity).apply { orientation = LinearLayout.HORIZONTAL }
+                buttons.addView(Button(this@DeltaruneModsActivity).apply {
+                    text = if (enabled) "Desactivar" else "Activar"
+                    isEnabled = info != null
+                    setOnClickListener {
+                        isEnabled = false
+                        lifecycleScope.launch {
+                            val saved = withContext(Dispatchers.IO) {
+                                getSharedPreferences("deltarune_mods", MODE_PRIVATE).edit()
+                                    .putBoolean(DeltaruneModManager.enabledKey(category, modName), !enabled)
+                                    .commit()
+                            }
+                            if (!saved) {
+                                status.text = "No se pudo guardar la selección de mods."
+                            } else {
+                                status.text = "Selección guardada."
+                            }
+                            refreshMods()
+                        }
+                    }
+                }, LinearLayout.LayoutParams(0, dp(44), 1f))
+                buttons.addView(Button(this@DeltaruneModsActivity).apply {
+                    text = "Eliminar"
+                    setOnClickListener { confirmDelete(mod) }
+                }, LinearLayout.LayoutParams(0, dp(44), 1f))
+                row.addView(buttons)
+                content.addView(row, LinearLayout.LayoutParams(-1, -2).apply {
+                    bottomMargin = dp(8)
+                })
+            }
+            status.text = "Mods de $category"
         }
     }
 
