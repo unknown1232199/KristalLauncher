@@ -12,6 +12,7 @@ import kwz.love2d.launcher.R
 import kwz.love2d.launcher.BuildConfig
 import kwz.love2d.launcher.util.ThemeManager
 import kwz.love2d.launcher.util.UpdateCheckResult
+import kwz.love2d.launcher.util.UpdateInstaller
 import kwz.love2d.launcher.util.showThemed
 
 object UpdatePrompter {
@@ -38,8 +39,12 @@ object UpdatePrompter {
                 MaterialAlertDialogBuilder(dialogContext)
                     .setTitle(activity.getString(R.string.update_available_title, update.version))
                     .setView(content)
-                    .setPositiveButton(R.string.update_download) { _, _ -> openUrl(activity, update.downloadUrl) }
-                    .setNeutralButton(R.string.update_view_release) { _, _ -> openUrl(activity, update.releaseUrl) }
+                    .setPositiveButton(R.string.update_download) { _, _ ->
+                        UpdateInstaller.downloadAndInstall(activity, update.downloadUrl)
+                    }
+                    .setNeutralButton(R.string.update_view_release) { _, _ ->
+                        openUrl(activity, update.releaseUrl)
+                    }
                     .setNegativeButton(R.string.update_later, null)
                     .create()
                     .also { dialog ->

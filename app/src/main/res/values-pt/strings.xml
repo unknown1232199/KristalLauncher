@@ -476,4 +476,8 @@
     <string name="patch_recommendation_starrune">StarRune precisa da Conversão RGBA16 para imagens que o Android não consegue carregar no formato original.</string>
     <string name="patch_recommendation_godhome">Godhome precisa do patch de Shaders para adaptar os shaders de computador aos gráficos do Android.</string>
     <string name="patch_recommendation_cooking">Na DEMO v1.0.6 de Cooking with Kindness, esta otimização experimental corrige lentidão intensa nas batalhas e falhas no tutorial da Toriel no Android.</string>
+    <string name="update_install_permission_required">Permita que o KristalLauncher instale aplicativos e toque em Baixar novamente.</string>
+    <string name="update_download_started">Baixando atualização…</string>
+    <string name="update_download_failed">Não foi possível baixar a atualização.</string>
+    <string name="update_download_failed_details">Não foi possível preparar a atualização: %1$s</string>
 </resources>

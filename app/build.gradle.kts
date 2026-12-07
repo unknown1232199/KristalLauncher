@@ -3,6 +3,14 @@ plugins {
     id("org.jetbrains.kotlin.android")
 }
 
+val ciBuildNumber = System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 0
+val ciSigningConfigured = listOf(
+    "KRISTAL_KEYSTORE_FILE",
+    "KRISTAL_KEYSTORE_PASSWORD",
+    "KRISTAL_KEY_ALIAS",
+    "KRISTAL_KEY_PASSWORD"
+).all { !System.getenv(it).isNullOrBlank() }
+
 android {
     namespace = "kwz.love2d.launcher"
     compileSdk = 36
@@ -12,8 +20,8 @@ android {
         applicationId = "kwz.love2d.launcher"
         minSdk = 24
         targetSdk = 34
-        versionCode = 72
-        versionName = "0.19"
+        versionCode = 72 + ciBuildNumber
+        versionName = "0.19.$ciBuildNumber"
 
         buildConfigField("String", "GITHUB_REPOSITORY_URL", "\"https://github.com/unknown1232199/KristalLauncher\"")
         buildConfigField("String", "GITHUB_API_URL", "\"https://api.github.com/repos/unknown1232199/KristalLauncher\"")
@@ -28,6 +36,17 @@ android {
         externalNativeBuild {
             cmake {
                 arguments += listOf("-DANDROID_STL=c++_static", "-DCMAKE_BUILD_TYPE=Release")
+            }
+        }
+    }
+
+    signingConfigs {
+        if (ciSigningConfigured) {
+            create("ciRelease") {
+                storeFile = file(System.getenv("KRISTAL_KEYSTORE_FILE")!!)
+                storePassword = System.getenv("KRISTAL_KEYSTORE_PASSWORD")
+                keyAlias = System.getenv("KRISTAL_KEY_ALIAS")
+                keyPassword = System.getenv("KRISTAL_KEY_PASSWORD")
             }
         }
     }
@@ -53,6 +72,11 @@ android {
 
     buildTypes {
         release {
+            signingConfig = if (ciSigningConfigured) {
+                signingConfigs.getByName("ciRelease")
+            } else {
+                signingConfigs.getByName("debug")
+            }
             isMinifyEnabled = false
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),

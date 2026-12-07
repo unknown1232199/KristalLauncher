@@ -42,7 +42,7 @@ object UpdateChecker {
     }
 
     fun isPrereleaseCheckEnabled(context: Context): Boolean =
-        preferences(context).getBoolean(PREF_INCLUDE_PRERELEASES, false)
+        preferences(context).getBoolean(PREF_INCLUDE_PRERELEASES, true)
 
     fun setPrereleaseCheckEnabled(context: Context, enabled: Boolean) {
         if (isPrereleaseCheckEnabled(context) == enabled) return
@@ -83,7 +83,6 @@ object UpdateChecker {
         } catch (error: Exception) {
             UpdateCheckResult.Failure(error.message ?: "Update check failed")
         }
-        // A channel change must not inherit the previous channel's check interval.
         if (isPrereleaseCheckEnabled(context) == includePrereleases) {
             preferences(context).edit().putLong(PREF_LAST_CHECK, System.currentTimeMillis()).apply()
         }
