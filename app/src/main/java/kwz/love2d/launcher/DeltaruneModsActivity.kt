@@ -148,7 +148,7 @@ class DeltaruneModsActivity : AppCompatActivity() {
             ZipInputStream(BufferedInputStream(raw)).use { zip ->
                 var entry = zip.nextEntry
                 while (entry != null) {
-                    val path = entry.name.replace('\\\\', '/')
+                    val path = entry.name.replace('\\', '/')
                     val parts = path.split('/').filter { it.isNotBlank() }
                     if (path.startsWith("/") || parts.any { it == ".." } || parts.any { it.startsWith(".") }) {
                         throw IllegalArgumentException("El ZIP contiene una ruta no permitida.")
