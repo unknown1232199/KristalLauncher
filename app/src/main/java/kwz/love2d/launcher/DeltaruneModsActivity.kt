@@ -18,6 +18,7 @@ import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kwz.love2d.launcher.util.DeltaruneModManager
 import org.json.JSONObject
 import java.io.BufferedInputStream
 import java.net.HttpURLConnection
@@ -204,13 +205,25 @@ class DeltaruneModsActivity : AppCompatActivity() {
             destination.delete()
             throw IllegalArgumentException("El ZIP no contiene archivos.")
         }
+        val info = try {
+            DeltaruneModManager.inspect(this, destination)
+        } catch (error: Exception) {
+            deleteRecursively(destination)
+            throw IllegalArgumentException(error.message ?: "El ZIP no cumple el estándar Deltamod.")
+        }
         val metadata = JSONObject()
-            .put("name", baseName)
+            .put("name", info.name)
+            .put("version", info.version)
+            .put("authors", info.authors)
+            .put("packageID", info.packageId)
+            .put("game", info.game)
+            .put("targetVersion", info.targetVersion)
+            .put("mergeSupport", info.mergeSupport)
             .put("category", category)
-            .put("global", category == "Global")
-            .put("source", "local")
+            .put("source", "deltamod-standard-r7")
             .put("enabled", false)
             .put("files", filesWritten)
+            .put("operations", info.patches.size)
         destination.createFile("application/json", ".kristal-mod.json")?.let { file ->
             contentResolver.openOutputStream(file.uri)?.use { it.write(metadata.toString(2).toByteArray()) }
         }
@@ -233,26 +246,32 @@ class DeltaruneModsActivity : AppCompatActivity() {
             })
         }
         mods.sortedBy { it.name?.lowercase(Locale.ROOT) }.forEach { mod ->
-            val enabled = getPreferences(MODE_PRIVATE).getBoolean("enabled_${selectedCategory}_${mod.name}", false)
+            val enabled = getSharedPreferences("deltarune_mods", MODE_PRIVATE)
+                .getBoolean(DeltaruneModManager.enabledKey(selectedCategory, mod.name.orEmpty()), false)
+            val info = runCatching { DeltaruneModManager.inspect(this, mod) }.getOrNull()
             val row = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
                 setPadding(dp(12), dp(10), dp(12), dp(10))
                 background = getDrawable(android.R.drawable.dialog_holo_light_frame)
             }
             row.addView(TextView(this).apply {
-                text = mod.name ?: "Mod sin nombre"
+                text = info?.let { "${it.name} · ${it.version}" } ?: (mod.name ?: "Paquete inválido")
                 textSize = 16f
             })
             row.addView(TextView(this).apply {
-                text = if (enabled) "Activado" else "Desactivado"
+                text = if (info == null) "Paquete Deltamod inválido" else {
+                    val types = info.patches.groupBy { it.type }.entries.joinToString { "${it.key}: ${it.value.size}" }
+                    "${if (enabled) "Activado" else "Desactivado"} · ${info.authors} · $types"
+                }
                 textSize = 12f
             })
             val buttons = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
             buttons.addView(Button(this@DeltaruneModsActivity).apply {
                 text = if (enabled) "Desactivar" else "Activar"
+                isEnabled = info != null
                 setOnClickListener {
-                    getPreferences(MODE_PRIVATE).edit()
-                        .putBoolean("enabled_${selectedCategory}_${mod.name}", !enabled).apply()
+                    getSharedPreferences("deltarune_mods", MODE_PRIVATE).edit()
+                        .putBoolean(DeltaruneModManager.enabledKey(selectedCategory, mod.name.orEmpty()), !enabled).apply()
                     refreshMods()
                 }
             }, LinearLayout.LayoutParams(0, dp(44), 1f))
@@ -273,8 +292,8 @@ class DeltaruneModsActivity : AppCompatActivity() {
             .setMessage("Se eliminará ${mod.name}. Los archivos originales del juego no se tocan.")
             .setNegativeButton("Cancelar", null)
             .setPositiveButton("Eliminar") { _, _ ->
-                val key = "enabled_${selectedCategory}_${mod.name}"
-                getPreferences(MODE_PRIVATE).edit().remove(key).apply()
+                val key = DeltaruneModManager.enabledKey(selectedCategory, mod.name.orEmpty())
+                getSharedPreferences("deltarune_mods", MODE_PRIVATE).edit().remove(key).apply()
                 if (deleteRecursively(mod)) refreshMods()
                 else Toast.makeText(this, "No se pudo eliminar el mod completo.", Toast.LENGTH_LONG).show()
             }

@@ -18,6 +18,7 @@ import androidx.documentfile.provider.DocumentFile
 import androidx.lifecycle.lifecycleScope
 import kwz.love2d.launcher.model.DeltaruneChapter
 import kwz.love2d.launcher.util.DeltaruneDataWinReader
+import kwz.love2d.launcher.util.DeltaruneModManager
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -297,6 +298,19 @@ class DeltaruneLibraryActivity : AppCompatActivity() {
 
         require(File(destination, chapter.dataFileName).isFile) {
             "No se copió el archivo principal del juego"
+        }
+        try {
+            DeltaruneModManager.applyEnabledMods(this, rootUri, chapter.chapterNumber, destination)
+            val patchedData = File(destination, chapter.dataFileName)
+            patchedData.inputStream().use { input ->
+                val header = DeltaruneDataWinReader.readHeader(input, patchedData.length())
+                require(header.hasGeneralInfo && header.hasBytecode) {
+                    "El mod dejó un data.win incompatible. Se descartó la copia de trabajo."
+                }
+            }
+        } catch (error: Exception) {
+            destination.deleteRecursively()
+            throw error
         }
         return destination
     }
