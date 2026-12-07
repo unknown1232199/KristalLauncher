@@ -8,12 +8,15 @@ import org.xmlpull.v1.XmlPullParser
 import java.io.File
 import java.io.FileOutputStream
 import java.util.Locale
+import java.util.concurrent.ConcurrentHashMap
 
 /** Android-native adapter for Deltamod Revision 7 and ordinary loose DELTARUNE mods. */
 object DeltaruneModManager {
     private const val PREFS = "deltarune_mods"
     private const val ENABLED_PREFIX = "enabled:"
     private const val MAX_XML_BYTES = 1024 * 1024
+    private data class CachedInfo(val modified: Long, val length: Long, val info: ModInfo)
+    private val infoCache = ConcurrentHashMap<String, CachedInfo>()
 
     data class Patch(val type: String, val source: String, val target: String)
     data class ModInfo(
@@ -27,6 +30,22 @@ object DeltaruneModManager {
 
     fun inspect(context: Context, modFolder: DocumentFile): ModInfo {
         require(modFolder.isDirectory) { "La carpeta del mod no es válida." }
+        val key = modFolder.uri.toString()
+        val modified = modFolder.lastModified()
+        val length = modFolder.length()
+        infoCache[key]?.let { cached ->
+            if (cached.modified == modified && cached.length == length) return cached.info
+        }
+        val info = inspectUncached(context, modFolder)
+        infoCache[key] = CachedInfo(modified, length, info)
+        return info
+    }
+
+    fun invalidate(modFolder: DocumentFile) {
+        infoCache.remove(modFolder.uri.toString())
+    }
+
+    private fun inspectUncached(context: Context, modFolder: DocumentFile): ModInfo {
         val meta = modFolder.findFile("meta.toml")
         val xml = modFolder.findFile("modding.xml")
         if (meta == null && xml == null) return inspectLoose(context, modFolder)
@@ -201,17 +220,24 @@ object DeltaruneModManager {
         )) "$chapterPrefix/data.win" else "data.win"
     }
 
+    private fun chapterPrefixNumber(path: String): Int? {
+        val first = path.replace('\\', '/').substringBefore('/')
+        val match = Regex("""chapter\s*[_-]?(\d+)(?:_windows)?""", RegexOption.IGNORE_CASE)
+            .matchEntire(first) ?: return null
+        return match.groupValues[1].toIntOrNull()
+    }
+
     private fun patchTargetsChapter(target: String, chapterNumber: Int?): Boolean {
-        val match = Regex("""chapter\s*[_-]?(\d+)_windows""", RegexOption.IGNORE_CASE).find(target)
-        return match == null || chapterNumber == null || match.groupValues[1].toIntOrNull() == chapterNumber
+        val targetChapter = chapterPrefixNumber(target)
+        return targetChapter == null || chapterNumber == null || targetChapter == chapterNumber
     }
 
     private fun targetForChapter(target: String, chapterNumber: Int?): String? {
         val safe = safeRelativePath(target)
         val first = safe.substringBefore('/')
-        val match = Regex("""chapter\s*[_-]?(\d+)_windows""", RegexOption.IGNORE_CASE).matchEntire(first)
-        if (match != null) {
-            if (chapterNumber == null || match.groupValues[1].toIntOrNull() != chapterNumber) return null
+        val targetChapter = chapterPrefixNumber(safe)
+        if (targetChapter != null) {
+            if (chapterNumber == null || targetChapter != chapterNumber) return null
             return safe.substringAfter('/', "").takeIf { it.isNotBlank() }
         }
         return safe
