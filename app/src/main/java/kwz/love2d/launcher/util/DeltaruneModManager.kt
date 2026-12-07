@@ -146,7 +146,7 @@ object DeltaruneModManager {
                 if (result == -100) {
                     "La biblioteca Xdelta de Android no está disponible en esta compilación."
                 } else {
-                    "Xdelta falló (código $result). El archivo base se conservó."
+                    "Xdelta falló (código $result): ${XdeltaNative.lastError()} El archivo base se conservó."
                 }
             }
             require(target.renameTo(backupFile)) { "No se pudo proteger el archivo base antes del reemplazo." }
