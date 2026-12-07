@@ -38,6 +38,12 @@
             android:theme="@style/Theme.KristalLauncher" />
 
         <activity
+            android:name=".DeltaruneModsActivity"
+            android:exported="false"
+            android:label="DELTARUNE Mods"
+            android:theme="@style/Theme.KristalLauncher" />
+
+        <activity
             android:name=".SettingsActivity"
             android:exported="false"
             android:label="@string/settings_title"
