@@ -33,7 +33,7 @@ class DeltaruneLibraryActivity : AppCompatActivity() {
             try {
                 contentResolver.takePersistableUriPermission(
                     uri,
-                    Intent.FLAG_GRANT_READ_URI_PERMISSION
+                    Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
                 )
             } catch (_: SecurityException) {
                 statusView.text = "No se pudo guardar el permiso de lectura de esa carpeta."
@@ -74,6 +74,18 @@ class DeltaruneLibraryActivity : AppCompatActivity() {
             setOnClickListener { folderPicker.launch(selectedRoot) }
         }
         root.addView(selectButton)
+
+        val modsButton = Button(this).apply {
+            text = "Mods · administrar e importar"
+            setOnClickListener {
+                if (selectedRoot == null) {
+                    statusView.text = "Primero seleccioná la carpeta principal de DELTARUNE."
+                } else {
+                    startActivity(Intent(this@DeltaruneLibraryActivity, DeltaruneModsActivity::class.java))
+                }
+            }
+        }
+        root.addView(modsButton)
 
         resultsView = TextView(this).apply {
             textSize = 15f
