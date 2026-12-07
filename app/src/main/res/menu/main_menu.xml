@@ -11,6 +11,11 @@
         app:showAsAction="always" />
 
     <item
+        android:id="@+id/action_deltarune"
+        android:title="DELTARUNE"
+        app:showAsAction="never" />
+
+    <item
         android:id="@+id/action_patches"
         android:icon="?attr/kristalIconTune"
         android:title="@string/action_patches"
