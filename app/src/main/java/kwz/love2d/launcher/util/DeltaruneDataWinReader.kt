@@ -40,6 +40,9 @@ object DeltaruneDataWinReader {
                 if (visited[0]++ >= MAX_VISITED_DOCUMENTS) break
                 val name = child.name ?: continue
                 if (name.startsWith(".")) continue
+                // Mods can contain many large data.win files; they are not game installations.
+                if (name.equals("mods", true) || name.equals(".kristal-patches", true) ||
+                    name.equals("cache", true)) continue
                 if (child.isDirectory) {
                     walk(child, relativePath + name, depth + 1)
                 } else if (isDataFileName(name)) {
