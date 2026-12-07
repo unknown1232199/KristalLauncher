@@ -92,8 +92,10 @@ static int apply_xdelta(FILE *patch_file, FILE *source_file, FILE *output_file) 
                 continue;
             }
             if (result == XD3_GOTHEADER || result == XD3_WINSTART || result == XD3_WINFINISH) continue;
+            const char *decode_error = xd3_strerror(result);
             snprintf(last_error, sizeof(last_error), "El parche no se pudo decodificar: %s. %s (código %d)",
-                     xd3_strerror(result), xd3_errstring(&stream), result);
+                     decode_error != NULL ? decode_error : "error interno del decodificador",
+                     xd3_errstring(&stream), result);
             result = 27;
             goto cleanup;
         }
