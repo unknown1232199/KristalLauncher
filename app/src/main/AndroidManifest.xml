@@ -38,24 +38,6 @@
         </activity>
         <activity android:name=".DeltaruneModsActivity" android:exported="false"
             android:label="DELTARUNE Mods" android:theme="@style/Theme.KristalLauncher" />
-        <activity android:name=".SettingsActivity" android:exported="false"
-            android:label="@string/settings_title" android:theme="@style/Theme.KristalLauncher" />
-        <activity android:name=".GameDetailsActivity" android:exported="false"
-            android:theme="@style/Theme.KristalLauncher" />
-        <activity android:name=".TranslationEditorActivity" android:exported="false"
-            android:theme="@style/Theme.KristalLauncher" />
-        <activity android:name=".TranslationEntryActivity" android:exported="false"
-            android:theme="@style/Theme.KristalLauncher" />
-        <activity android:name=".TranslationSettingsActivity" android:exported="false"
-            android:theme="@style/Theme.KristalLauncher" />
-        <activity android:name=".PatchesSettingsActivity" android:exported="false"
-            android:label="@string/patch_center_title" android:theme="@style/Theme.KristalLauncher" />
-        <activity android:name=".LanguageSettingsActivity" android:exported="false"
-            android:label="@string/language_title" android:theme="@style/Theme.KristalLauncher" />
-        <activity android:name=".AppearanceSettingsActivity" android:exported="false"
-            android:label="@string/appearance_title" android:theme="@style/Theme.KristalLauncher" />
-        <activity android:name=".KristalRuntimeSettingsActivity" android:exported="false"
-            android:label="@string/kristal_runtime_title" android:theme="@style/Theme.KristalLauncher" />
 
         <activity
             android:name="org.gmrunner.app.GameActivity"
