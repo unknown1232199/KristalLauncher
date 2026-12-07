@@ -178,7 +178,13 @@ object DeltaruneModManager {
                     lower.endsWith(".csx") -> "csx"
                     else -> "override"
                 }
-                val target = if (type == "override") path else inferPatchTarget(path)
+                val fileName = path.substringAfterLast('/')
+                val target = when {
+                    type != "override" -> inferPatchTarget(path)
+                    fileName.equals("data.win", true) -> path
+                    fileName.endsWith(".win", true) -> inferPatchTarget(path)
+                    else -> path
+                }
                 output += Patch(type, safeRelativePath(path), safeRelativePath(target))
             }
         }
@@ -188,16 +194,11 @@ object DeltaruneModManager {
         val withoutPatchExtension = path.removeSuffix(".xdelta").removeSuffix(".vcdiff")
             .removeSuffix(".g3mpatch").removeSuffix(".csx")
         val fileName = withoutPatchExtension.substringAfterLast('/')
-        return when {
-            fileName.equals("data.win", true) -> withoutPatchExtension
-            fileName.endsWith(".win", true) -> withoutPatchExtension
-            else -> {
-                val chapterPrefix = path.substringBeforeLast('/', "")
-                if (chapterPrefix.matches(Regex("""chapter\s*[_-]?\d+_windows""", RegexOption.IGNORE_CASE))) {
-                    "$chapterPrefix/data.win"
-                } else "data.win"
-            }
-        }
+        if (fileName.equals("data.win", true)) return withoutPatchExtension
+        val chapterPrefix = path.substringBeforeLast('/', "")
+        return if (chapterPrefix.matches(
+            Regex("""chapter\s*[_-]?\d+_windows""", RegexOption.IGNORE_CASE)
+        )) "$chapterPrefix/data.win" else "data.win"
     }
 
     private fun patchTargetsChapter(target: String, chapterNumber: Int?): Boolean {

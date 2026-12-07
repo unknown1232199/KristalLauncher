@@ -35,7 +35,11 @@ class DeltaruneModsActivity : AppCompatActivity() {
     private var pendingCategory = "Global"
 
     private val importPicker = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri != null) importArchive(uri, pendingCategory)
+        if (uri != null) {
+            val fileName = DocumentFile.fromSingleUri(this, uri)?.name.orEmpty()
+            if (fileName.endsWith(".zip", true)) importArchive(uri, pendingCategory)
+            else importSingleFile(uri, pendingCategory)
+        }
     }
 
     private val folderPicker = registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
@@ -64,7 +68,7 @@ class DeltaruneModsActivity : AppCompatActivity() {
 
         val actions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         actions.addView(Button(this).apply {
-            text = "Importar ZIP"
+            text = "Importar archivo / ZIP"
             setOnClickListener { chooseChapterForImport() }
         }, LinearLayout.LayoutParams(0, dp(48), 1f))
         actions.addView(Button(this).apply {
@@ -126,7 +130,7 @@ class DeltaruneModsActivity : AppCompatActivity() {
             .setTitle("¿Dónde querés instalar el mod?")
             .setItems(labels) { _, which ->
                 pendingCategory = if (which == 0) "Global" else "Chapter$which"
-                importPicker.launch(arrayOf("application/zip", "application/x-zip-compressed", "application/octet-stream"))
+                importPicker.launch(arrayOf("application/zip", "application/x-zip-compressed", "application/octet-stream", "*/*"))
             }
             .show()
     }
@@ -248,6 +252,57 @@ class DeltaruneModsActivity : AppCompatActivity() {
             contentResolver.openOutputStream(file.uri)?.use { it.write(metadata.toString(2).toByteArray()) }
         }
         return uniqueName
+    }
+
+    private fun importSingleFile(uri: Uri, category: String) {
+        lifecycleScope.launch {
+            var destination: DocumentFile? = null
+            try {
+                status.text = "Importando archivo…"
+                val importedName = withContext(Dispatchers.IO) {
+                    val source = DocumentFile.fromSingleUri(this@DeltaruneModsActivity, uri)
+                        ?: error("No se pudo abrir el archivo.")
+                    val fileName = source.name ?: "mod.bin"
+                    require(!fileName.endsWith(".exe", true) && !fileName.endsWith(".dll", true) &&
+                        !fileName.endsWith(".bat", true) && !fileName.endsWith(".ps1", true)) {
+                        "Ese tipo de archivo no se importa por seguridad."
+                    }
+                    require(source.length() <= MAX_IMPORT_BYTES) { "El archivo supera el límite de 1 GB." }
+                    val parent = categoryDocument(category)
+                        ?: error("No se pudo abrir mods/$category.")
+                    val baseName = sanitize(fileName.substringBeforeLast('.', fileName))
+                    destination = parent.createDirectory(uniqueFolderName(parent, baseName))
+                        ?: error("No se pudo crear la carpeta del mod.")
+                    val output = destination!!.createFile("application/octet-stream", fileName)
+                        ?: error("No se pudo crear el archivo del mod.")
+                    contentResolver.openInputStream(uri)?.use { input ->
+                        contentResolver.openOutputStream(output.uri)?.use { stream -> input.copyTo(stream) }
+                            ?: error("No se pudo guardar el archivo.")
+                    } ?: error("No se pudo leer el archivo.")
+                    val info = DeltaruneModManager.inspect(this@DeltaruneModsActivity, destination!!)
+                    val metadata = JSONObject()
+                        .put("name", info.name)
+                        .put("version", info.version)
+                        .put("authors", info.authors)
+                        .put("game", info.game)
+                        .put("category", category)
+                        .put("source", info.format)
+                        .put("files", info.patches.size)
+                    destination!!.createFile("application/json", ".kristal-mod.json")?.let { file ->
+                        contentResolver.openOutputStream(file.uri)?.use {
+                            it.write(metadata.toString(2).toByteArray())
+                        }
+                    }
+                    destination!!.name ?: baseName
+                }
+                status.text = "Archivo importado: $importedName"
+                selectedCategory = category
+                refreshMods()
+            } catch (error: Exception) {
+                destination?.let { deleteRecursively(it) }
+                status.text = "No se pudo importar el archivo: ${error.message ?: error.javaClass.simpleName}"
+            }
+        }
     }
 
     private fun importFolder(uri: Uri, category: String) {
