@@ -171,6 +171,11 @@ class DeltaruneLibraryActivity : AppCompatActivity() {
         lifecycleScope.launch {
             try {
                 val result = DeltaruneDataWinReader.scan(this@DeltaruneLibraryActivity, uri)
+                if (result.chapters.isEmpty() && cached.isNotEmpty()) {
+                    statusView.text = "No se pudo actualizar la carpeta. Se conserva la lista guardada."
+                    updateLastSessionButton()
+                    return@launch
+                }
                 chapters = result.chapters
                 saveCachedChapters(uri, chapters)
                 resultsContainer.removeAllViews()
