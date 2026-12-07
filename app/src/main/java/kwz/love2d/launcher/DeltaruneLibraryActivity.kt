@@ -165,10 +165,35 @@ class DeltaruneLibraryActivity : AppCompatActivity() {
     private fun launchChapter(chapter: DeltaruneChapter, button: Button) {
         val rootUri = selectedRoot ?: return
         button.isEnabled = false
-        button.text = "PREPARANDO CAPÍTULO…"
-        statusView.text = "Copiando el capítulo al motor integrado…"
+        button.text = "ABRIENDO…"
+        statusView.text = "Buscando DELTARUNE.exe…"
         lifecycleScope.launch {
             try {
+                val windowsExe = withContext(Dispatchers.IO) {
+                    findRootWindowsExecutable(rootUri)
+                }
+
+                if (windowsExe != null) {
+                    try {
+                        val viewIntent = Intent(Intent.ACTION_VIEW).apply {
+                            setDataAndType(
+                                windowsExe.uri,
+                                "application/vnd.microsoft.portable-executable"
+                            )
+                            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                        }
+                        startActivity(viewIntent)
+                        statusView.text = "Se solicitó abrir DELTARUNE.exe. Si Android no tiene un entorno Windows compatible, usá el motor integrado."
+                        button.isEnabled = true
+                        button.text = "JUGAR"
+                        return@launch
+                    } catch (_: android.content.ActivityNotFoundException) {
+                        statusView.text = "No hay un entorno que pueda abrir DELTARUNE.exe. Probando el motor integrado…"
+                    }
+                } else {
+                    statusView.text = "No se encontró DELTARUNE.exe en la carpeta principal. Probando el motor integrado…"
+                }
+
                 val gameDirectory = withContext(Dispatchers.IO) {
                     copyChapterTree(rootUri, chapter)
                 }
@@ -178,14 +203,22 @@ class DeltaruneLibraryActivity : AppCompatActivity() {
                 )
                 button.isEnabled = true
                 button.text = "JUGAR"
-                statusView.text = "Ejecutando ${chapter.title}"
+                statusView.text = "Se inició el motor integrado para ${chapter.title}"
             } catch (error: CancellationException) {
                 throw error
             } catch (error: Exception) {
-                statusView.text = "No se pudo preparar el capítulo: ${error.message ?: error.javaClass.simpleName}"
+                statusView.text = "No se pudo iniciar el juego: ${error.message ?: error.javaClass.simpleName}"
                 button.isEnabled = true
                 button.text = "REINTENTAR"
             }
+        }
+    }
+
+    private fun findRootWindowsExecutable(rootUri: Uri): DocumentFile? {
+        val root = DocumentFile.fromTreeUri(this, rootUri)
+            ?: error("No se puede abrir la carpeta seleccionada")
+        return root.listFiles().firstOrNull { file ->
+            file.isFile && file.name.equals("DELTARUNE.exe", ignoreCase = true)
         }
     }
 
