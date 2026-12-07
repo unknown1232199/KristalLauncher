@@ -4,7 +4,6 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
 import android.view.Gravity
-import android.view.View
 import android.widget.Button
 import android.widget.EditText
 import android.widget.LinearLayout
@@ -21,7 +20,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import java.io.BufferedInputStream
-import java.io.BufferedOutputStream
 import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
@@ -310,7 +308,7 @@ class DeltaruneModsActivity : AppCompatActivity() {
     private fun fetchGameBanana(query: String): List<Triple<String, String, String>> {
         val params = buildString {
             append("_nPage=1&_nPerpage=30")
-            append("&_aFilters%5BGeneric_Game%5D=20948")
+            append("&_aFilters%5BGeneric_Game%5D=%7B20948%7D")
             if (query.isNotBlank()) append("&_sSearchString=" + URLEncoder.encode(query, "UTF-8"))
         }
         val connection = URL("https://gamebanana.com/apiv11/Mod/Index?$params").openConnection() as HttpURLConnection
