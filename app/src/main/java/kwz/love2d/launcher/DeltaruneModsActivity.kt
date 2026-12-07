@@ -30,11 +30,11 @@ class DeltaruneModsActivity : AppCompatActivity() {
     private lateinit var content: LinearLayout
     private lateinit var status: TextView
     private var rootUri: Uri? = null
-    private var selectedChapter = 1
-    private var pendingChapter = 1
+    private var selectedCategory = "Global"
+    private var pendingCategory = "Global"
 
     private val importPicker = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri != null) importArchive(uri, pendingChapter)
+        if (uri != null) importArchive(uri, pendingCategory)
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -51,7 +51,7 @@ class DeltaruneModsActivity : AppCompatActivity() {
             textSize = 23f
         })
         status = TextView(this).apply {
-            text = "Mods separados por capítulo. Los archivos originales no se modifican."
+            text = "Global se comparte entre capítulos; también podés instalar mods por capítulo. Los originales no se modifican."
             textSize = 13f
             setPadding(0, dp(8), 0, dp(12))
         }
@@ -68,6 +68,17 @@ class DeltaruneModsActivity : AppCompatActivity() {
         }, LinearLayout.LayoutParams(0, dp(48), 1f))
         page.addView(actions)
 
+        val categories = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+        }
+        categories.addView(Button(this).apply {
+            text = "GLOBAL · Todos los capítulos"
+            setOnClickListener {
+                selectedCategory = "Global"
+                refreshMods()
+            }
+        }, LinearLayout.LayoutParams(-1, dp(44)))
         val chapters = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
@@ -76,12 +87,13 @@ class DeltaruneModsActivity : AppCompatActivity() {
             chapters.addView(Button(this).apply {
                 text = "CH$chapter"
                 setOnClickListener {
-                    selectedChapter = chapter
+                    selectedCategory = "Chapter$chapter"
                     refreshMods()
                 }
             }, LinearLayout.LayoutParams(0, dp(44), 1f))
         }
-        page.addView(chapters)
+        categories.addView(chapters)
+        page.addView(categories)
 
         val scroll = ScrollView(this)
         content = LinearLayout(this).apply {
@@ -100,11 +112,11 @@ class DeltaruneModsActivity : AppCompatActivity() {
     }
 
     private fun chooseChapterForImport() {
-        val labels = (1..5).map { "Chapter$it" }.toTypedArray()
+        val labels = arrayOf("Global · Capítulos 1–5", "Chapter1", "Chapter2", "Chapter3", "Chapter4", "Chapter5")
         AlertDialog.Builder(this)
-            .setTitle("¿Para qué capítulo es el mod?")
+            .setTitle("¿Dónde querés instalar el mod?")
             .setItems(labels) { _, which ->
-                pendingChapter = which + 1
+                pendingCategory = if (which == 0) "Global" else "Chapter$which"
                 importPicker.launch(arrayOf("application/zip", "application/x-zip-compressed", "application/octet-stream"))
             }
             .show()
@@ -113,18 +125,19 @@ class DeltaruneModsActivity : AppCompatActivity() {
     private fun ensureModFolders() {
         val root = rootDocument() ?: return
         val mods = root.findFile("mods") ?: root.createDirectory("mods") ?: return
+        if (mods.findFile("Global") == null) mods.createDirectory("Global")
         (1..5).forEach { chapter ->
             if (mods.findFile("Chapter$chapter") == null) mods.createDirectory("Chapter$chapter")
         }
     }
 
-    private fun importArchive(uri: Uri, chapter: Int) {
+    private fun importArchive(uri: Uri, category: String) {
         lifecycleScope.launch {
             try {
                 status.text = "Importando mod…"
-                val importedName = withContext(Dispatchers.IO) { extractZip(uri, chapter) }
+                val importedName = withContext(Dispatchers.IO) { extractZip(uri, category) }
                 status.text = "Mod importado: $importedName"
-                selectedChapter = chapter
+                selectedCategory = category
                 refreshMods()
             } catch (error: Exception) {
                 status.text = "No se pudo importar: ${error.message ?: error.javaClass.simpleName}"
@@ -132,9 +145,9 @@ class DeltaruneModsActivity : AppCompatActivity() {
         }
     }
 
-    private fun extractZip(uri: Uri, chapter: Int): String {
-        val chapterFolder = chapterDocument(chapter)
-            ?: throw IllegalStateException("No se pudo crear mods/Chapter$chapter")
+    private fun extractZip(uri: Uri, category: String): String {
+        val chapterFolder = categoryDocument(category)
+            ?: throw IllegalStateException("No se pudo crear mods/$category")
         val sourceName = DocumentFile.fromSingleUri(this, uri)?.name ?: "Mod importado.zip"
         val baseName = sanitize(sourceName.substringBeforeLast('.', sourceName))
         val uniqueName = uniqueFolderName(chapterFolder, baseName)
@@ -193,7 +206,8 @@ class DeltaruneModsActivity : AppCompatActivity() {
         }
         val metadata = JSONObject()
             .put("name", baseName)
-            .put("chapter", chapter)
+            .put("category", category)
+            .put("global", category == "Global")
             .put("source", "local")
             .put("enabled", false)
             .put("files", filesWritten)
@@ -205,10 +219,10 @@ class DeltaruneModsActivity : AppCompatActivity() {
 
     private fun refreshMods() {
         content.removeAllViews()
-        val folder = chapterDocument(selectedChapter)
+        val folder = categoryDocument(selectedCategory)
         val mods = folder?.listFiles()?.filter { it.isDirectory && !it.name.orEmpty().startsWith(".") }.orEmpty()
         content.addView(TextView(this).apply {
-            text = "Chapter$selectedChapter · ${mods.size} mods"
+            text = "$selectedCategory · ${mods.size} mods"
             textSize = 18f
             setPadding(0, dp(12), 0, dp(8))
         })
@@ -219,7 +233,7 @@ class DeltaruneModsActivity : AppCompatActivity() {
             })
         }
         mods.sortedBy { it.name?.lowercase(Locale.ROOT) }.forEach { mod ->
-            val enabled = getPreferences(MODE_PRIVATE).getBoolean("enabled_${selectedChapter}_${mod.name}", false)
+            val enabled = getPreferences(MODE_PRIVATE).getBoolean("enabled_${selectedCategory}_${mod.name}", false)
             val row = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
                 setPadding(dp(12), dp(10), dp(12), dp(10))
@@ -238,7 +252,7 @@ class DeltaruneModsActivity : AppCompatActivity() {
                 text = if (enabled) "Desactivar" else "Activar"
                 setOnClickListener {
                     getPreferences(MODE_PRIVATE).edit()
-                        .putBoolean("enabled_${selectedChapter}_${mod.name}", !enabled).apply()
+                        .putBoolean("enabled_${selectedCategory}_${mod.name}", !enabled).apply()
                     refreshMods()
                 }
             }, LinearLayout.LayoutParams(0, dp(44), 1f))
@@ -259,7 +273,7 @@ class DeltaruneModsActivity : AppCompatActivity() {
             .setMessage("Se eliminará ${mod.name}. Los archivos originales del juego no se tocan.")
             .setNegativeButton("Cancelar", null)
             .setPositiveButton("Eliminar") { _, _ ->
-                val key = "enabled_${selectedChapter}_${mod.name}"
+                val key = "enabled_${selectedCategory}_${mod.name}"
                 getPreferences(MODE_PRIVATE).edit().remove(key).apply()
                 if (deleteRecursively(mod)) refreshMods()
                 else Toast.makeText(this, "No se pudo eliminar el mod completo.", Toast.LENGTH_LONG).show()
@@ -356,10 +370,11 @@ class DeltaruneModsActivity : AppCompatActivity() {
     private fun rootDocument(): DocumentFile? =
         rootUri?.let { DocumentFile.fromTreeUri(this, it) }
 
-    private fun chapterDocument(chapter: Int): DocumentFile? {
+    private fun categoryDocument(category: String): DocumentFile? {
+        if (category != "Global" && category !in (1..5).map { "Chapter$it" }) return null
         val root = rootDocument() ?: return null
         val mods = root.findFile("mods") ?: root.createDirectory("mods") ?: return null
-        return mods.findFile("Chapter$chapter") ?: mods.createDirectory("Chapter$chapter")
+        return mods.findFile(category) ?: mods.createDirectory(category)
     }
 
     private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
