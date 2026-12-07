@@ -9,7 +9,7 @@ import java.io.File
 import java.io.FileOutputStream
 import java.util.Locale
 
-/** Android adapter for Deltamod Modding Standard revision 7. */
+/** Android-native adapter for Deltamod Revision 7 and ordinary loose DELTARUNE mods. */
 object DeltaruneModManager {
     private const val PREFS = "deltarune_mods"
     private const val ENABLED_PREFIX = "enabled:"
@@ -19,7 +19,7 @@ object DeltaruneModManager {
     data class ModInfo(
         val name: String, val version: String, val authors: String,
         val packageId: String, val game: String, val targetVersion: String,
-        val mergeSupport: Boolean, val patches: List<Patch>
+        val mergeSupport: Boolean, val patches: List<Patch>, val format: String
     )
 
     fun enabledKey(category: String, folderName: String) =
@@ -28,9 +28,11 @@ object DeltaruneModManager {
     fun inspect(context: Context, modFolder: DocumentFile): ModInfo {
         require(modFolder.isDirectory) { "La carpeta del mod no es válida." }
         val meta = modFolder.findFile("meta.toml")
-            ?: throw IllegalArgumentException("Falta meta.toml: no es un paquete Deltamod.")
         val xml = modFolder.findFile("modding.xml")
-            ?: throw IllegalArgumentException("Falta modding.xml: no es un paquete Deltamod.")
+        if (meta == null && xml == null) return inspectLoose(context, modFolder)
+        require(meta != null && xml != null) {
+            "El paquete está incompleto: debe incluir meta.toml y modding.xml, o ser un mod de archivos sueltos."
+        }
         val fields = parseTomlFields(readText(context, meta, 256 * 1024))
         val game = fields["metadata.game"].orEmpty()
         require(game in setOf("toby.deltarune", "toby.deltarune.demo", "toby.deltarune.demolts")) {
@@ -45,7 +47,18 @@ object DeltaruneModManager {
             fields["metadata.packageID"].orEmpty(), game,
             fields["deltaruneTargetVersion"].orEmpty(),
             fields["metadata.mergeSupport"]?.toBooleanStrictOrNull() ?: true,
-            patches
+            patches, "Deltamod"
+        )
+    }
+
+    /** Imports a traditional mod folder/ZIP by interpreting its files as chapter overrides. */
+    fun inspectLoose(context: Context, modFolder: DocumentFile): ModInfo {
+        val files = mutableListOf<Patch>()
+        collectLooseFiles(modFolder, "", files)
+        require(files.isNotEmpty()) { "La carpeta no contiene archivos de mod." }
+        return ModInfo(
+            modFolder.name ?: "Mod local", "Mod local", "Autor no especificado",
+            "", "toby.deltarune", "", false, files, "Archivos sueltos"
         )
     }
 
@@ -73,8 +86,8 @@ object DeltaruneModManager {
                     applicable.forEach { patch ->
                         when (patch.type) {
                             "override", "copy" -> copyOverride(context, modFolder, patch, workingDirectory, chapterNumber)
-                            "xdelta" -> error("El mod ${info.name} usa Xdelta. El motor Android aún no está integrado; se canceló el inicio para no ignorar el parche.")
-                            "g3mpatch" -> error("El mod ${info.name} usa G3M Patch. El motor Android aún no está integrado; se canceló el inicio.")
+                            "xdelta" -> applyXdelta(context, modFolder, patch, workingDirectory, chapterNumber)
+                            "g3mpatch" -> error("El mod ${info.name} usa G3M Patch. El motor G3M Android todavía no está integrado.")
                             "csx" -> error("El mod ${info.name} usa CSX/UTMT, que todavía no tiene runtime Android.")
                             else -> error("Operación no compatible: ${patch.type}")
                         }
@@ -83,6 +96,48 @@ object DeltaruneModManager {
                 }
         }
         return applied
+    }
+
+    private fun applyXdelta(
+        context: Context, modFolder: DocumentFile, patch: Patch,
+        workingDirectory: File, chapterNumber: Int?
+    ) {
+        val source = findRelative(modFolder, patch.source)
+            ?: error("No existe el parche Xdelta: ${patch.source}")
+        val targetPath = targetForChapter(patch.target, chapterNumber) ?: return
+        val target = File(workingDirectory, targetPath)
+        val root = workingDirectory.canonicalFile
+        require(target.canonicalFile.path.startsWith(root.path + File.separator)) {
+            "Destino Xdelta fuera del capítulo: ${patch.target}"
+        }
+        require(target.isFile) { "No existe el archivo base para Xdelta: $targetPath" }
+        val patchDirectory = File(workingDirectory, ".kristal-patches")
+        if (!patchDirectory.exists() && !patchDirectory.mkdirs()) error("No se pudo preparar el parche temporal.")
+        val patchFile = File(patchDirectory, "patch-${System.nanoTime()}.xdelta")
+        val outputFile = File(patchDirectory, "result-${System.nanoTime()}.win")
+        val backupFile = File(patchDirectory, "backup-${System.nanoTime()}.win")
+        try {
+            context.contentResolver.openInputStream(source.uri)?.use { input ->
+                FileOutputStream(patchFile).use { output -> input.copyTo(output) }
+            } ?: error("No se pudo leer el parche Xdelta.")
+            val result = XdeltaNative.applyPatch(
+                patchFile.absolutePath, target.absolutePath, outputFile.absolutePath
+            )
+            require(result == 0 && outputFile.isFile && outputFile.length() > 0L) {
+                "Xdelta falló (código $result). El archivo original de trabajo se conservó."
+            }
+            require(target.renameTo(backupFile)) { "No se pudo proteger el archivo base antes del reemplazo." }
+            if (!outputFile.renameTo(target)) {
+                backupFile.renameTo(target)
+                error("No se pudo reemplazar el archivo con el resultado Xdelta.")
+            }
+            backupFile.delete()
+        } finally {
+            patchFile.delete()
+            outputFile.delete()
+            if (backupFile.exists() && !target.exists()) backupFile.renameTo(target)
+            else backupFile.delete()
+        }
     }
 
     private fun copyOverride(
@@ -101,6 +156,44 @@ object DeltaruneModManager {
         context.contentResolver.openInputStream(source.uri)?.use { input ->
             FileOutputStream(target).use { output -> input.copyTo(output) }
         } ?: error("No se pudo leer ${patch.source}")
+    }
+
+    private fun collectLooseFiles(folder: DocumentFile, prefix: String, output: MutableList<Patch>) {
+        folder.listFiles().forEach { child ->
+            val name = child.name ?: return@forEach
+            if (name.startsWith(".") || name == "meta.toml" || name == "modding.xml" ||
+                name == ".kristal-mod.json") return@forEach
+            val path = if (prefix.isEmpty()) name else "$prefix/$name"
+            if (child.isDirectory) {
+                collectLooseFiles(child, path, output)
+            } else if (child.isFile) {
+                val lower = path.lowercase(Locale.ROOT)
+                val type = when {
+                    lower.endsWith(".xdelta") || lower.endsWith(".vcdiff") -> "xdelta"
+                    lower.endsWith(".g3mpatch") -> "g3mpatch"
+                    lower.endsWith(".csx") -> "csx"
+                    else -> "override"
+                }
+                val target = if (type == "override") path else inferPatchTarget(path)
+                output += Patch(type, safeRelativePath(path), safeRelativePath(target))
+            }
+        }
+    }
+
+    private fun inferPatchTarget(path: String): String {
+        val withoutPatchExtension = path.removeSuffix(".xdelta").removeSuffix(".vcdiff")
+            .removeSuffix(".g3mpatch").removeSuffix(".csx")
+        val fileName = withoutPatchExtension.substringAfterLast('/')
+        return when {
+            fileName.equals("data.win", true) -> withoutPatchExtension
+            fileName.endsWith(".win", true) -> withoutPatchExtension
+            else -> {
+                val chapterPrefix = path.substringBeforeLast('/', "")
+                if (chapterPrefix.matches(Regex("""chapter\s*[_-]?\d+_windows""", RegexOption.IGNORE_CASE))) {
+                    "$chapterPrefix/data.win"
+                } else "data.win"
+            }
+        }
     }
 
     private fun patchTargetsChapter(target: String, chapterNumber: Int?): Boolean {

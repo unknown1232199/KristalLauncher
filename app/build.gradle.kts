@@ -41,7 +41,7 @@ android {
 
     sourceSets {
         getByName("main") {
-            java.srcDir("src/main/cpp/third_party/SDL2/android-project/app/src/main/java")
+            java.srcDir("src/main/cpp/gmrunner/third_party/SDL2/android-project/app/src/main/java")
         }
     }
 

@@ -38,6 +38,10 @@ class DeltaruneModsActivity : AppCompatActivity() {
         if (uri != null) importArchive(uri, pendingCategory)
     }
 
+    private val folderPicker = registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
+        if (uri != null) importFolder(uri, pendingCategory)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         rootUri = getSharedPreferences("deltarune_reader", MODE_PRIVATE)
@@ -52,7 +56,7 @@ class DeltaruneModsActivity : AppCompatActivity() {
             textSize = 23f
         })
         status = TextView(this).apply {
-            text = "Global se comparte entre capítulos; también podés instalar mods por capítulo. Los originales no se modifican."
+            text = "Importá paquetes Deltamod, ZIPs normales o carpetas de mods y traducciones. Elegí Global o un capítulo. Los archivos originales no se modifican."
             textSize = 13f
             setPadding(0, dp(8), 0, dp(12))
         }
@@ -68,6 +72,10 @@ class DeltaruneModsActivity : AppCompatActivity() {
             setOnClickListener { showGameBananaSearch() }
         }, LinearLayout.LayoutParams(0, dp(48), 1f))
         page.addView(actions)
+        page.addView(Button(this).apply {
+            text = "Importar carpeta o traducción"
+            setOnClickListener { chooseChapterForFolderImport() }
+        }, LinearLayout.LayoutParams(-1, dp(46)))
 
         val categories = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -119,6 +127,17 @@ class DeltaruneModsActivity : AppCompatActivity() {
             .setItems(labels) { _, which ->
                 pendingCategory = if (which == 0) "Global" else "Chapter$which"
                 importPicker.launch(arrayOf("application/zip", "application/x-zip-compressed", "application/octet-stream"))
+            }
+            .show()
+    }
+
+    private fun chooseChapterForFolderImport() {
+        val labels = arrayOf("Global · Capítulos 1–5", "Chapter1", "Chapter2", "Chapter3", "Chapter4", "Chapter5")
+        AlertDialog.Builder(this)
+            .setTitle("Elegí dónde instalar la carpeta")
+            .setItems(labels) { _, which ->
+                pendingCategory = if (which == 0) "Global" else "Chapter$which"
+                folderPicker.launch(null)
             }
             .show()
     }
@@ -205,11 +224,12 @@ class DeltaruneModsActivity : AppCompatActivity() {
             destination.delete()
             throw IllegalArgumentException("El ZIP no contiene archivos.")
         }
+        flattenArchiveRoot(destination, baseName)
         val info = try {
             DeltaruneModManager.inspect(this, destination)
         } catch (error: Exception) {
             deleteRecursively(destination)
-            throw IllegalArgumentException(error.message ?: "El ZIP no cumple el estándar Deltamod.")
+            throw IllegalArgumentException(error.message ?: "No se reconoció el contenido del mod.")
         }
         val metadata = JSONObject()
             .put("name", info.name)
@@ -220,7 +240,7 @@ class DeltaruneModsActivity : AppCompatActivity() {
             .put("targetVersion", info.targetVersion)
             .put("mergeSupport", info.mergeSupport)
             .put("category", category)
-            .put("source", "deltamod-standard-r7")
+            .put("source", info.format)
             .put("enabled", false)
             .put("files", filesWritten)
             .put("operations", info.patches.size)
@@ -228,6 +248,83 @@ class DeltaruneModsActivity : AppCompatActivity() {
             contentResolver.openOutputStream(file.uri)?.use { it.write(metadata.toString(2).toByteArray()) }
         }
         return uniqueName
+    }
+
+    private fun importFolder(uri: Uri, category: String) {
+        lifecycleScope.launch {
+            var destination: DocumentFile? = null
+            try {
+                status.text = "Importando carpeta…"
+                val importedName = withContext(Dispatchers.IO) {
+                    val source = DocumentFile.fromTreeUri(this@DeltaruneModsActivity, uri)
+                        ?: error("No se pudo abrir la carpeta seleccionada.")
+                    val parent = categoryDocument(category)
+                        ?: error("No se pudo abrir mods/$category.")
+                    val baseName = sanitize(source.name ?: "Mod importado")
+                    destination = parent.createDirectory(uniqueFolderName(parent, baseName))
+                        ?: error("No se pudo crear la carpeta del mod.")
+                    source.listFiles().forEach { child ->
+                        copyIntoModFolder(child, destination!!)
+                    }
+                    val info = DeltaruneModManager.inspect(this@DeltaruneModsActivity, destination!!)
+                    val metadata = JSONObject()
+                        .put("name", info.name)
+                        .put("version", info.version)
+                        .put("authors", info.authors)
+                        .put("game", info.game)
+                        .put("targetVersion", info.targetVersion)
+                        .put("category", category)
+                        .put("source", info.format)
+                        .put("enabled", false)
+                        .put("files", info.patches.size)
+                    destination!!.createFile("application/json", ".kristal-mod.json")?.let { file ->
+                        contentResolver.openOutputStream(file.uri)?.use {
+                            it.write(metadata.toString(2).toByteArray())
+                        }
+                    }
+                    destination!!.name ?: baseName
+                }
+                status.text = "Carpeta importada: $importedName"
+                selectedCategory = category
+                refreshMods()
+            } catch (error: Exception) {
+                destination?.let { deleteRecursively(it) }
+                status.text = "No se pudo importar la carpeta: ${error.message ?: error.javaClass.simpleName}"
+            }
+        }
+    }
+
+    private fun copyIntoModFolder(source: DocumentFile, destination: DocumentFile) {
+        val name = source.name ?: return
+        require(!name.startsWith(".") && name != "..") { "La carpeta contiene un nombre no permitido." }
+        require(!name.endsWith(".exe", true) && !name.endsWith(".dll", true) &&
+            !name.endsWith(".bat", true) && !name.endsWith(".ps1", true)) {
+            "El archivo $name no se importa por seguridad."
+        }
+        if (source.isDirectory) {
+            val child = destination.createDirectory(name)
+                ?: throw IllegalStateException("No se pudo crear $name")
+            source.listFiles().forEach { copyIntoModFolder(it, child) }
+        } else if (source.isFile) {
+            val output = destination.createFile("application/octet-stream", name)
+                ?: throw IllegalStateException("No se pudo copiar $name")
+            contentResolver.openInputStream(source.uri)?.use { input ->
+                contentResolver.openOutputStream(output.uri)?.use { stream -> input.copyTo(stream) }
+                    ?: error("No se pudo escribir $name")
+            } ?: error("No se pudo leer $name")
+        }
+    }
+
+    private fun flattenArchiveRoot(destination: DocumentFile, archiveName: String) {
+        val entries = destination.listFiles()
+        if (entries.size != 1 || !entries[0].isDirectory) return
+        val wrapper = entries[0]
+        if (!wrapper.name.equals(archiveName, ignoreCase = true)) return
+        wrapper.listFiles().forEach { child ->
+            copyIntoModFolder(child, destination)
+            deleteRecursively(child)
+        }
+        wrapper.delete()
     }
 
     private fun refreshMods() {

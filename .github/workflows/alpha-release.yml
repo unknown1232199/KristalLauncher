@@ -35,7 +35,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           repository: KliffDesaix/gmrunner
-          path: app/src/main/cpp
+          path: app/src/main/cpp/gmrunner
           fetch-depth: 1
 
       - name: Check out SDL2 for gmRunner
@@ -43,7 +43,7 @@ jobs:
         with:
           repository: libsdl-org/SDL
           ref: release-2.32.10
-          path: app/src/main/cpp/third_party/SDL2
+          path: app/src/main/cpp/gmrunner/third_party/SDL2
           fetch-depth: 1
 
       - name: Set up Java 17
