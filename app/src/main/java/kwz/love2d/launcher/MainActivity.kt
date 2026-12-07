@@ -441,6 +441,10 @@ class MainActivity : ControllerNavigationActivity() {
                 NavigationAnimations.start(this, Intent(this, SettingsActivity::class.java))
                 true
             }
+            R.id.action_deltarune -> {
+                NavigationAnimations.start(this, Intent(this, DeltaruneLibraryActivity::class.java))
+                true
+            }
             R.id.action_patches -> {
                 NavigationAnimations.start(this, Intent(this, PatchesSettingsActivity::class.java))
                 true
