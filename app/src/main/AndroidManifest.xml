@@ -32,6 +32,12 @@
         </activity>
 
         <activity
+            android:name=".DeltaruneLibraryActivity"
+            android:exported="false"
+            android:label="DELTARUNE"
+            android:theme="@style/Theme.KristalLauncher" />
+
+        <activity
             android:name=".SettingsActivity"
             android:exported="false"
             android:label="@string/settings_title"
