@@ -18,7 +18,7 @@
         android:roundIcon="@mipmap/ic_launcher"
         android:supportsRtl="true"
         android:theme="@style/Theme.KristalLauncher">
-        
+
         <activity
             android:name=".MainActivity"
             android:banner="@drawable/tv_banner"
@@ -31,69 +31,38 @@
             </intent-filter>
         </activity>
 
-        <activity
-            android:name=".DeltaruneLibraryActivity"
-            android:exported="false"
-            android:label="DELTARUNE"
+        <activity android:name=".DeltaruneLibraryActivity" android:exported="false"
+            android:label="DELTARUNE" android:theme="@style/Theme.KristalLauncher" />
+        <activity android:name=".DeltaruneModsActivity" android:exported="false"
+            android:label="DELTARUNE Mods" android:theme="@style/Theme.KristalLauncher" />
+        <activity android:name=".SettingsActivity" android:exported="false"
+            android:label="@string/settings_title" android:theme="@style/Theme.KristalLauncher" />
+        <activity android:name=".GameDetailsActivity" android:exported="false"
             android:theme="@style/Theme.KristalLauncher" />
+        <activity android:name=".TranslationEditorActivity" android:exported="false"
+            android:theme="@style/Theme.KristalLauncher" />
+        <activity android:name=".TranslationEntryActivity" android:exported="false"
+            android:theme="@style/Theme.KristalLauncher" />
+        <activity android:name=".TranslationSettingsActivity" android:exported="false"
+            android:theme="@style/Theme.KristalLauncher" />
+        <activity android:name=".PatchesSettingsActivity" android:exported="false"
+            android:label="@string/patch_center_title" android:theme="@style/Theme.KristalLauncher" />
+        <activity android:name=".LanguageSettingsActivity" android:exported="false"
+            android:label="@string/language_title" android:theme="@style/Theme.KristalLauncher" />
+        <activity android:name=".AppearanceSettingsActivity" android:exported="false"
+            android:label="@string/appearance_title" android:theme="@style/Theme.KristalLauncher" />
+        <activity android:name=".KristalRuntimeSettingsActivity" android:exported="false"
+            android:label="@string/kristal_runtime_title" android:theme="@style/Theme.KristalLauncher" />
 
         <activity
-            android:name=".DeltaruneModsActivity"
+            android:name="org.gmrunner.app.GameActivity"
+            android:process=":game"
+            android:configChanges="keyboard|keyboardHidden|navigation|orientation|screenLayout|screenSize|smallestScreenSize|uiMode"
             android:exported="false"
-            android:label="DELTARUNE Mods"
-            android:theme="@style/Theme.KristalLauncher" />
+            android:launchMode="singleTask"
+            android:theme="@android:style/Theme.Black.NoTitleBar.Fullscreen"
+            tools:ignore="DiscouragedApi,MissingClass" />
 
-        <activity
-            android:name=".SettingsActivity"
-            android:exported="false"
-            android:label="@string/settings_title"
-            android:theme="@style/Theme.KristalLauncher" />
-
-        <activity
-            android:name=".GameDetailsActivity"
-            android:exported="false"
-            android:theme="@style/Theme.KristalLauncher" />
-
-        <activity
-            android:name=".TranslationEditorActivity"
-            android:exported="false"
-            android:theme="@style/Theme.KristalLauncher" />
-
-        <activity
-            android:name=".TranslationEntryActivity"
-            android:exported="false"
-            android:theme="@style/Theme.KristalLauncher" />
-
-        <activity
-            android:name=".TranslationSettingsActivity"
-            android:exported="false"
-            android:theme="@style/Theme.KristalLauncher" />
-
-        <activity
-            android:name=".PatchesSettingsActivity"
-            android:exported="false"
-            android:label="@string/patch_center_title"
-            android:theme="@style/Theme.KristalLauncher" />
-
-        <activity
-            android:name=".LanguageSettingsActivity"
-            android:exported="false"
-            android:label="@string/language_title"
-            android:theme="@style/Theme.KristalLauncher" />
-
-        <activity
-            android:name=".AppearanceSettingsActivity"
-            android:exported="false"
-            android:label="@string/appearance_title"
-            android:theme="@style/Theme.KristalLauncher" />
-
-        <activity
-            android:name=".KristalRuntimeSettingsActivity"
-            android:exported="false"
-            android:label="@string/kristal_runtime_title"
-            android:theme="@style/Theme.KristalLauncher" />
-
-        <!-- Embedded Native LÖVE2D Game Activity -->
         <activity
             android:name="org.love2d.android.GameActivity"
             android:configChanges="keyboard|keyboardHidden|navigation|orientation|screenLayout|screenSize|smallestScreenSize"
@@ -109,11 +78,7 @@
             android:authorities="${applicationId}.fileprovider"
             android:exported="false"
             android:grantUriPermissions="true">
-            <meta-data
-                android:name="android.support.FILE_PROVIDER_PATHS"
-                android:resource="@xml/file_paths" />
+            <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/file_paths" />
         </provider>
-
     </application>
-
 </manifest>

@@ -4,26 +4,44 @@ plugins {
 }
 
 android {
-    namespace = "kwz.love2d.launcher" // this package is placeholder but i forgot to change it. its kinda cringe
-    compileSdk = 34
+    namespace = "kwz.love2d.launcher"
+    compileSdk = 36
+    ndkVersion = "26.3.11579264"
 
     defaultConfig {
         applicationId = "kwz.love2d.launcher"
         minSdk = 24
         targetSdk = 34
-        versionCode = 71
-        versionName = "0.18"
+        versionCode = 72
+        versionName = "0.19"
 
         buildConfigField("String", "GITHUB_REPOSITORY_URL", "\"https://github.com/kazwtto/KristalLauncher\"")
         buildConfigField("String", "GITHUB_API_URL", "\"https://api.github.com/repos/kazwtto/KristalLauncher\"")
         buildConfigField("String", "PATCH_CATALOG_URL", "\"https://raw.githubusercontent.com/kazwtto/KristalLauncher/main/patches/catalog.json\"")
-        buildConfigField("String", "TRANSLATION_CATALOG_URL", "\"https://raw.githubusercontent.com/kazwtto/KristalLauncher/main/translations/catalog.json?v=0.18\"")
+        buildConfigField("String", "TRANSLATION_CATALOG_URL", "\"https://raw.githubusercontent.com/kazwtto/KristalLauncher/main/translations/catalog.json?v=0.19\"")
         buildConfigField("String", "KRISTAL_RELEASES_API_URL", "\"https://api.github.com/repos/KristalTeam/Kristal/releases?per_page=100\"")
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
-
         ndk {
-            abiFilters.addAll(listOf("arm64-v8a", "armeabi-v7a"))
+            abiFilters.add("arm64-v8a")
+        }
+        externalNativeBuild {
+            cmake {
+                arguments += listOf("-DANDROID_STL=c++_static", "-DCMAKE_BUILD_TYPE=Release")
+            }
+        }
+    }
+
+    externalNativeBuild {
+        cmake {
+            path = file("src/main/cpp/CMakeLists.txt")
+            version = "3.22.1"
+        }
+    }
+
+    sourceSets {
+        getByName("main") {
+            java.srcDir("src/main/cpp/third_party/SDL2/android-project/app/src/main/java")
         }
     }
 
