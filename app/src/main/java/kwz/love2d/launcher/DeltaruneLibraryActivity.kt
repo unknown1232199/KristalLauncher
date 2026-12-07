@@ -433,7 +433,7 @@ class DeltaruneLibraryActivity : AppCompatActivity() {
             val existing = config.readText()
             if (!existing.startsWith(marker)) {
                 if (!Regex("(?m)^\\s*touch_controls\\s*=").containsMatchIn(existing)) {
-                    config.appendText("\\ntouch_controls = on\\n")
+                    config.appendText("\ntouch_controls = on\n")
                 }
                 return
             }
