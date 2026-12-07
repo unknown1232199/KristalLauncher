@@ -7,6 +7,7 @@ import android.os.Build
 import android.provider.Settings
 import android.widget.Toast
 import androidx.core.content.FileProvider
+import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.lifecycleScope
 import kwz.love2d.launcher.R
 import kotlinx.coroutines.Dispatchers
@@ -44,8 +45,14 @@ object UpdateInstaller {
             return
         }
 
+        val lifecycleOwner = activity as? LifecycleOwner
+        if (lifecycleOwner == null) {
+            Toast.makeText(activity, R.string.update_download_failed, Toast.LENGTH_LONG).show()
+            return
+        }
+
         Toast.makeText(activity, R.string.update_download_started, Toast.LENGTH_SHORT).show()
-        activity.lifecycleScope.launch {
+        lifecycleOwner.lifecycleScope.launch {
             try {
                 val apk = withContext(Dispatchers.IO) {
                     downloadApk(activity.cacheDir, downloadUrl)
