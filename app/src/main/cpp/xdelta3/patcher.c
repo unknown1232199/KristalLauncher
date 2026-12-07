@@ -7,6 +7,8 @@
 #include "xdelta3.h"
 #include "xdelta3.c"
 
+static char last_error[256] = "Sin información adicional.";
+
 static int apply_xdelta(FILE *patch_file, FILE *source_file, FILE *output_file) {
     int result = 0;
     int read_size = 0;
@@ -24,7 +26,12 @@ static int apply_xdelta(FILE *patch_file, FILE *source_file, FILE *output_file) 
 
     xd3_init_config(&config, XD3_ADLER32);
     config.winsize = buffer_size;
-    if (xd3_config_stream(&stream, &config) != 0) return 27;
+    int config_result = xd3_config_stream(&stream, &config);
+    if (config_result != 0) {
+        snprintf(last_error, sizeof(last_error), "No se pudo configurar Xdelta: %s (código %d)",
+                 xd3_errstring(&stream), config_result);
+        return 27;
+    }
 
     source.blksize = buffer_size;
     source.curblk = malloc(source.blksize);
@@ -85,6 +92,8 @@ static int apply_xdelta(FILE *patch_file, FILE *source_file, FILE *output_file) 
                 continue;
             }
             if (result == XD3_GOTHEADER || result == XD3_WINSTART || result == XD3_WINFINISH) continue;
+            snprintf(last_error, sizeof(last_error), "El parche no se pudo decodificar: %s. %s (código %d)",
+                     xd3_strerror(result), xd3_errstring(&stream), result);
             result = 27;
             goto cleanup;
         }
@@ -112,13 +121,17 @@ Java_kwz_love2d_launcher_util_XdeltaNative_nativeApplyPatch(
     FILE *output = NULL;
     int result = 10;
 
-    if (patch_name == NULL || source_name == NULL || output_name == NULL) goto done;
+    snprintf(last_error, sizeof(last_error), "Sin información adicional.");
+    if (patch_name == NULL || source_name == NULL || output_name == NULL) {
+        snprintf(last_error, sizeof(last_error), "No se pudieron leer las rutas de archivos.");
+        goto done;
+    }
     patch = fopen(patch_name, "rb");
-    if (patch == NULL) { result = 10; goto done; }
+    if (patch == NULL) { result = 10; snprintf(last_error, sizeof(last_error), "No se pudo abrir el archivo de parche."); goto done; }
     source = fopen(source_name, "rb");
-    if (source == NULL) { result = 11; goto done; }
+    if (source == NULL) { result = 11; snprintf(last_error, sizeof(last_error), "No se pudo abrir el archivo base."); goto done; }
     output = fopen(output_name, "wb");
-    if (output == NULL) { result = 12; goto done; }
+    if (output == NULL) { result = 12; snprintf(last_error, sizeof(last_error), "No se pudo crear el archivo de salida."); goto done; }
     result = apply_xdelta(patch, source, output);
 
 done:
@@ -129,4 +142,9 @@ done:
     if (source_name != NULL) (*env)->ReleaseStringUTFChars(env, source_path, source_name);
     if (output_name != NULL) (*env)->ReleaseStringUTFChars(env, output_path, output_name);
     return result;
+}
+
+JNIEXPORT jstring JNICALL
+Java_kwz_love2d_launcher_util_XdeltaNative_nativeGetLastError(JNIEnv *env, jobject instance) {
+    return (*env)->NewStringUTF(env, last_error);
 }
