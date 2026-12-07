@@ -1,9 +1,13 @@
 package kwz.love2d.launcher
 
 import android.content.Intent
+import android.graphics.Color
+import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.os.Bundle
 import android.view.Gravity
+import android.view.View
 import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.ScrollView
@@ -22,178 +26,225 @@ import java.io.File
 import java.io.FileOutputStream
 import java.util.Locale
 
-/** DELTARUNE library backed by the embedded gmRunner GameMaker runtime. */
+/** DELTARUNE chapter launcher backed by the embedded gmRunner runtime. */
 class DeltaruneLibraryActivity : AppCompatActivity() {
 
     private lateinit var statusView: TextView
     private lateinit var resultsContainer: LinearLayout
+    private lateinit var lastSessionButton: Button
     private var selectedRoot: Uri? = null
+    private var chapters: List<DeltaruneChapter> = emptyList()
 
     private val folderPicker = registerForActivityResult(
         ActivityResultContracts.OpenDocumentTree()
     ) { uri ->
         if (uri != null) {
+            val read = Intent.FLAG_GRANT_READ_URI_PERMISSION
+            val write = Intent.FLAG_GRANT_WRITE_URI_PERMISSION
             try {
-                contentResolver.takePersistableUriPermission(
-                    uri,
-                    Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
-                )
+                contentResolver.takePersistableUriPermission(uri, read or write)
             } catch (_: SecurityException) {
-                statusView.text = "No se pudo guardar el permiso de lectura de esa carpeta."
-                return@registerForActivityResult
+                try {
+                    contentResolver.takePersistableUriPermission(uri, read)
+                } catch (_: SecurityException) {
+                    statusView.text = "No se pudo guardar el permiso de lectura."
+                    return@registerForActivityResult
+                }
             }
             selectedRoot = uri
             getSharedPreferences(PREFS, MODE_PRIVATE).edit()
-                .putString(KEY_ROOT_URI, uri.toString())
-                .apply()
+                .putString(KEY_ROOT_URI, uri.toString()).apply()
             scanSelectedFolder()
         }
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        window.statusBarColor = Color.rgb(14, 20, 34)
+        window.navigationBarColor = Color.rgb(14, 20, 34)
 
-        val root = LinearLayout(this).apply {
+        val page = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(20), dp(20), dp(20), dp(20))
+            setPadding(dp(18), dp(18), dp(18), dp(12))
+            setBackgroundColor(Color.rgb(14, 20, 34))
         }
-        root.addView(TextView(this).apply {
+        page.addView(TextView(this).apply {
             text = "DELTARUNE"
-            textSize = 24f
-            gravity = Gravity.CENTER_VERTICAL
+            textSize = 28f
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(Color.WHITE)
+        })
+        page.addView(TextView(this).apply {
+            text = "CHAPTER SELECT"
+            textSize = 11f
+            letterSpacing = .18f
+            setTextColor(Color.rgb(111, 169, 245))
+            setPadding(0, dp(3), 0, dp(12))
         })
 
         statusView = TextView(this).apply {
-            text = "Capítulos detectados: 0"
-            textSize = 14f
-            setPadding(0, dp(12), 0, dp(12))
+            text = "Seleccioná la carpeta principal de DELTARUNE."
+            textSize = 13f
+            setTextColor(Color.rgb(190, 201, 220))
+            setPadding(0, 0, 0, dp(12))
         }
-        root.addView(statusView)
+        page.addView(statusView)
 
-        root.addView(Button(this).apply {
-            text = "SELECCIONAR CARPETA DE DELTARUNE"
-            setOnClickListener { folderPicker.launch(selectedRoot) }
-        })
-        root.addView(Button(this).apply {
-            text = "MODS · ADMINISTRAR E IMPORTAR"
+        lastSessionButton = Button(this).apply {
+            text = "ÚLTIMA SESIÓN  ·  Todavía no hay una partida reciente"
+            isAllCaps = false
+            isEnabled = false
+            setTextColor(Color.WHITE)
+            background = rounded(Color.rgb(42, 112, 205), dp(14))
             setOnClickListener {
-                if (selectedRoot == null) {
-                    statusView.text = "Primero seleccioná la carpeta principal de DELTARUNE."
-                } else {
-                    startActivity(Intent(this@DeltaruneLibraryActivity, DeltaruneModsActivity::class.java))
-                }
+                val lastUri = getSharedPreferences(PREFS, MODE_PRIVATE)
+                    .getString(KEY_LAST_CHAPTER_URI, null)
+                val chapter = chapters.firstOrNull { it.dataUri.toString() == lastUri }
+                if (chapter != null) launchChapter(chapter, this)
+                else statusView.text = "La última sesión ya no está disponible. Elegí un capítulo de la lista."
             }
+        }
+        page.addView(lastSessionButton, matchWrap().apply { bottomMargin = dp(10) })
+
+        val actions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        actions.addView(Button(this).apply {
+            text = "Seleccionar carpeta"
+            isAllCaps = false
+            setTextColor(Color.WHITE)
+            background = rounded(Color.rgb(34, 48, 72), dp(12))
+            setOnClickListener { folderPicker.launch(selectedRoot) }
+        }, LinearLayout.LayoutParams(0, dp(48), 1f))
+        actions.addView(Button(this).apply {
+            text = "Mods"
+            isAllCaps = false
+            setTextColor(Color.WHITE)
+            background = rounded(Color.rgb(34, 48, 72), dp(12))
+            setOnClickListener {
+                if (selectedRoot == null) statusView.text = "Primero seleccioná la carpeta principal."
+                else startActivity(Intent(this@DeltaruneLibraryActivity, DeltaruneModsActivity::class.java))
+            }
+        }, LinearLayout.LayoutParams(dp(100), dp(48)).apply { leftMargin = dp(8) })
+        page.addView(actions)
+
+        page.addView(TextView(this).apply {
+            text = "TODOS LOS CAPÍTULOS"
+            textSize = 12f
+            typeface = Typeface.DEFAULT_BOLD
+            letterSpacing = .12f
+            setTextColor(Color.rgb(157, 178, 208))
+            setPadding(0, dp(22), 0, dp(10))
         })
 
         resultsContainer = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(0, dp(16), 0, dp(16))
         }
-        val scroll = ScrollView(this).apply { addView(resultsContainer) }
-        root.addView(scroll, LinearLayout.LayoutParams(
+        val scroll = ScrollView(this).apply {
+            isFillViewport = true
+            addView(resultsContainer)
+        }
+        page.addView(scroll, LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f
         ))
+        setContentView(page)
 
-        setContentView(root)
-        supportActionBar?.setDisplayHomeAsUpEnabled(true)
         selectedRoot = getSharedPreferences(PREFS, MODE_PRIVATE)
             .getString(KEY_ROOT_URI, null)?.let(Uri::parse)
-        if (selectedRoot != null) scanSelectedFolder()
-    }
-
-    override fun onSupportNavigateUp(): Boolean {
-        finish()
-        return true
+        if (selectedRoot != null) scanSelectedFolder() else updateLastSessionButton()
     }
 
     private fun scanSelectedFolder() {
         val uri = selectedRoot ?: return
-        statusView.text = "Analizando capítulos…"
+        statusView.text = "Analizando todos los capítulos…"
         resultsContainer.removeAllViews()
         lifecycleScope.launch {
             try {
                 val result = DeltaruneDataWinReader.scan(this@DeltaruneLibraryActivity, uri)
-                statusView.text = if (result.chapters.isEmpty()) {
-                    "No se encontraron archivos GameMaker válidos."
+                chapters = result.chapters
+                statusView.text = if (chapters.isEmpty()) {
+                    "No se encontraron capítulos válidos."
                 } else {
-                    "Capítulos detectados: ${result.chapters.size}"
+                    "Se detectaron ${chapters.size} capítulos. Elegí uno o continuá tu última sesión."
                 }
-                result.chapters.forEach(::addChapterRow)
+                chapters.forEach(::addChapterCard)
+                updateLastSessionButton()
                 if (result.rejectedFiles.isNotEmpty()) {
                     resultsContainer.addView(TextView(this@DeltaruneLibraryActivity).apply {
                         text = "Archivos ignorados: ${result.rejectedFiles.joinToString()}"
                         textSize = 12f
+                        setTextColor(Color.LTGRAY)
+                        setPadding(dp(4), dp(10), dp(4), dp(10))
                     })
                 }
             } catch (error: CancellationException) {
                 throw error
             } catch (error: SecurityException) {
-                statusView.text = "Se perdió el permiso de lectura. Volvé a seleccionar la carpeta."
+                statusView.text = "Se perdió el permiso. Volvé a seleccionar la carpeta."
             } catch (error: Exception) {
-                statusView.text = "Error al analizar la carpeta: ${error.message ?: error.javaClass.simpleName}"
+                statusView.text = "Error al analizar: ${error.message ?: error.javaClass.simpleName}"
             }
         }
     }
 
-    private fun addChapterRow(chapter: DeltaruneChapter) {
+    private fun updateLastSessionButton() {
+        val prefs = getSharedPreferences(PREFS, MODE_PRIVATE)
+        val lastUri = prefs.getString(KEY_LAST_CHAPTER_URI, null)
+        val lastTitle = prefs.getString(KEY_LAST_CHAPTER_TITLE, null)
+        val available = chapters.firstOrNull { it.dataUri.toString() == lastUri }
+        lastSessionButton.isEnabled = available != null
+        lastSessionButton.text = if (available != null) {
+            "▶  ÚLTIMA SESIÓN\nContinuar ${available.title}"
+        } else if (lastTitle != null) {
+            "ÚLTIMA SESIÓN\n${lastTitle} · No encontrado"
+        } else {
+            "ÚLTIMA SESIÓN\nTodavía no jugaste ningún capítulo"
+        }
+        lastSessionButton.alpha = if (available != null) 1f else .65f
+    }
+
+    private fun addChapterCard(chapter: DeltaruneChapter) {
         val card = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(12), dp(12), dp(12), dp(12))
+            setPadding(dp(15), dp(13), dp(15), dp(13))
+            background = rounded(Color.rgb(27, 39, 59), dp(14), Color.rgb(49, 69, 98))
         }
         card.addView(TextView(this).apply {
-            textSize = 15f
+            text = chapter.title
+            textSize = 18f
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(Color.WHITE)
+        })
+        card.addView(TextView(this).apply {
             text = buildString {
-                append(chapter.title)
-                append("\nCarpeta: ")
                 append(chapter.folderName)
-                append("\nArchivo: ")
+                append("  ·  ")
                 append(chapter.dataFileName)
-                append("\nTamaño: ")
+                append("\n")
                 append(String.format(Locale.ROOT, "%.1f MB", chapter.sizeBytes / (1024f * 1024f)))
-                append("\nBytecode: ")
-                append(if (chapter.hasBytecode) "presente" else "ausente (YYC)")
+                append("  ·  Bytecode: ")
+                append(if (chapter.hasBytecode) "disponible" else "ausente (YYC)")
             }
+            textSize = 12f
+            setTextColor(Color.rgb(174, 190, 213))
+            setPadding(0, dp(6), 0, dp(10))
         })
         card.addView(Button(this).apply {
             text = if (chapter.hasBytecode) "JUGAR" else "NO COMPATIBLE (YYC)"
+            isAllCaps = false
             isEnabled = chapter.hasBytecode
+            setTextColor(Color.WHITE)
+            background = rounded(Color.rgb(48, 119, 211), dp(10))
             setOnClickListener { launchChapter(chapter, this) }
-        })
-        resultsContainer.addView(card)
+        }, matchWrap())
+        resultsContainer.addView(card, matchWrap().apply { bottomMargin = dp(10) })
     }
 
     private fun launchChapter(chapter: DeltaruneChapter, button: Button) {
         val rootUri = selectedRoot ?: return
         button.isEnabled = false
         button.text = "ABRIENDO…"
-        statusView.text = "Buscando DELTARUNE.exe…"
+        statusView.text = "Preparando ${chapter.title}…"
         lifecycleScope.launch {
             try {
-                val windowsExe = withContext(Dispatchers.IO) {
-                    findRootWindowsExecutable(rootUri)
-                }
-
-                if (windowsExe != null) {
-                    try {
-                        val viewIntent = Intent(Intent.ACTION_VIEW).apply {
-                            setDataAndType(
-                                windowsExe.uri,
-                                "application/vnd.microsoft.portable-executable"
-                            )
-                            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                        }
-                        startActivity(viewIntent)
-                        statusView.text = "Se solicitó abrir DELTARUNE.exe. Si Android no tiene un entorno Windows compatible, usá el motor integrado."
-                        button.isEnabled = true
-                        button.text = "JUGAR"
-                        return@launch
-                    } catch (_: android.content.ActivityNotFoundException) {
-                        statusView.text = "No hay un entorno que pueda abrir DELTARUNE.exe. Probando el motor integrado…"
-                    }
-                } else {
-                    statusView.text = "No se encontró DELTARUNE.exe en la carpeta principal. Probando el motor integrado…"
-                }
-
                 val gameDirectory = withContext(Dispatchers.IO) {
                     copyChapterTree(rootUri, chapter)
                 }
@@ -201,56 +252,48 @@ class DeltaruneLibraryActivity : AppCompatActivity() {
                     Intent(this@DeltaruneLibraryActivity, org.gmrunner.app.GameActivity::class.java)
                         .putExtra(org.gmrunner.app.GameActivity.EXTRA_GAME, gameDirectory.absolutePath)
                 )
-                button.isEnabled = true
-                button.text = "JUGAR"
-                statusView.text = "Se inició el motor integrado para ${chapter.title}"
+                getSharedPreferences(PREFS, MODE_PRIVATE).edit()
+                    .putString(KEY_LAST_CHAPTER_URI, chapter.dataUri.toString())
+                    .putString(KEY_LAST_CHAPTER_TITLE, chapter.title)
+                    .apply()
+                updateLastSessionButton()
+                statusView.text = "Última sesión: ${chapter.title}"
             } catch (error: CancellationException) {
                 throw error
             } catch (error: Exception) {
-                statusView.text = "No se pudo iniciar el juego: ${error.message ?: error.javaClass.simpleName}"
-                button.isEnabled = true
-                button.text = "REINTENTAR"
+                statusView.text = "No se pudo iniciar: ${error.message ?: error.javaClass.simpleName}"
+            } finally {
+                button.isEnabled = chapter.hasBytecode
+                button.text = if (chapter.hasBytecode) "JUGAR" else "NO COMPATIBLE (YYC)"
             }
-        }
-    }
-
-    private fun findRootWindowsExecutable(rootUri: Uri): DocumentFile? {
-        val root = DocumentFile.fromTreeUri(this, rootUri)
-            ?: error("No se puede abrir la carpeta seleccionada")
-        return root.listFiles().firstOrNull { file ->
-            file.isFile && file.name.equals("DELTARUNE.exe", ignoreCase = true)
         }
     }
 
     private fun copyChapterTree(rootUri: Uri, chapter: DeltaruneChapter): File {
         var source = DocumentFile.fromTreeUri(this, rootUri)
             ?: error("No se puede abrir la carpeta seleccionada")
-        chapter.pathNames.drop(1).forEach { segment ->
+        chapter.pathNames.forEach { segment ->
             source = source.findFile(segment) ?: error("No se encontró la carpeta $segment")
         }
         require(source.isDirectory) { "La carpeta del capítulo no es válida" }
 
         val base = File(getExternalFilesDir(null) ?: filesDir, "gmrunner")
-        if (!base.exists() && !base.mkdirs()) error("No se pudo crear la carpeta privada del motor")
+        if (!base.exists() && !base.mkdirs()) error("No se pudo crear la carpeta del motor")
         val folderName = chapter.chapterNumber?.let { "Chapter$it" }
             ?: chapter.folderName.replace(Regex("[^A-Za-z0-9._-]"), "_").ifBlank { "Game" }
         val destination = File(base, folderName)
         if (destination.exists() && !destination.deleteRecursively()) {
-            error("No se pudo limpiar la copia anterior del capítulo")
+            error("No se pudo limpiar la copia anterior")
         }
         if (!destination.mkdirs()) error("No se pudo crear la carpeta del capítulo")
         copyDocument(source, destination)
 
-        // DELTARUNE keeps shared music outside the chapter folders. Copy it
-        // alongside the chapter data so the runtime can resolve its audio assets.
         val gameRoot = DocumentFile.fromTreeUri(this, rootUri)
-            ?: error("No se puede abrir la carpeta principal de DELTARUNE")
-        val musicFolder = gameRoot.listFiles().firstOrNull { folder ->
-            folder.isDirectory && folder.name.equals("mus", ignoreCase = true)
+            ?: error("No se puede abrir la carpeta principal")
+        val musicFolder = gameRoot.listFiles().firstOrNull {
+            it.isDirectory && it.name.equals("mus", ignoreCase = true)
         }
-        if (musicFolder != null) {
-            copyDocument(musicFolder, File(destination, musicFolder.name ?: "mus"))
-        }
+        if (musicFolder != null) copyDocument(musicFolder, File(destination, "mus"))
 
         require(File(destination, chapter.dataFileName).isFile) {
             "No se copió el archivo principal del juego"
@@ -263,8 +306,7 @@ class DeltaruneLibraryActivity : AppCompatActivity() {
             if (!destination.exists() && !destination.mkdirs()) error("No se pudo crear ${destination.name}")
             source.listFiles().forEach { child ->
                 val name = child.name ?: return@forEach
-                val safeName = name.replace("/", "_").replace("\\\\", "_")
-                copyDocument(child, File(destination, safeName))
+                copyDocument(child, File(destination, name.replace("/", "_").replace("\\", "_")))
             }
         } else {
             contentResolver.openInputStream(source.uri)?.use { input ->
@@ -273,10 +315,24 @@ class DeltaruneLibraryActivity : AppCompatActivity() {
         }
     }
 
-    private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
+    private fun rounded(color: Int, radius: Int, stroke: Int? = null) =
+        GradientDrawable().apply {
+            setColor(color)
+            cornerRadius = radius.toFloat()
+            if (stroke != null) setStroke(dp(1), stroke)
+        }
+
+    private fun matchWrap() = LinearLayout.LayoutParams(
+        LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
+    )
+
+    private fun dp(value: Int): Int =
+        (value * resources.displayMetrics.density).toInt()
 
     companion object {
         private const val PREFS = "deltarune_reader"
         private const val KEY_ROOT_URI = "selected_root_uri"
+        private const val KEY_LAST_CHAPTER_URI = "last_chapter_uri"
+        private const val KEY_LAST_CHAPTER_TITLE = "last_chapter_title"
     }
 }
