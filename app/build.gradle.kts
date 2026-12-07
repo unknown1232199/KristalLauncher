@@ -15,10 +15,10 @@ android {
         versionCode = 72
         versionName = "0.19"
 
-        buildConfigField("String", "GITHUB_REPOSITORY_URL", "\"https://github.com/kazwtto/KristalLauncher\"")
-        buildConfigField("String", "GITHUB_API_URL", "\"https://api.github.com/repos/kazwtto/KristalLauncher\"")
-        buildConfigField("String", "PATCH_CATALOG_URL", "\"https://raw.githubusercontent.com/kazwtto/KristalLauncher/main/patches/catalog.json\"")
-        buildConfigField("String", "TRANSLATION_CATALOG_URL", "\"https://raw.githubusercontent.com/kazwtto/KristalLauncher/main/translations/catalog.json?v=0.19\"")
+        buildConfigField("String", "GITHUB_REPOSITORY_URL", "\"https://github.com/unknown1232199/KristalLauncher\"")
+        buildConfigField("String", "GITHUB_API_URL", "\"https://api.github.com/repos/unknown1232199/KristalLauncher\"")
+        buildConfigField("String", "PATCH_CATALOG_URL", "\"https://raw.githubusercontent.com/unknown1232199/KristalLauncher/main/patches/catalog.json\"")
+        buildConfigField("String", "TRANSLATION_CATALOG_URL", "\"https://raw.githubusercontent.com/unknown1232199/KristalLauncher/main/translations/catalog.json?v=0.20\"")
         buildConfigField("String", "KRISTAL_RELEASES_API_URL", "\"https://api.github.com/repos/KristalTeam/Kristal/releases?per_page=100\"")
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
