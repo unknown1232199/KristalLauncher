@@ -4,12 +4,6 @@ plugins {
 }
 
 val ciBuildNumber = System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 0
-val ciSigningConfigured = listOf(
-    "KRISTAL_KEYSTORE_FILE",
-    "KRISTAL_KEYSTORE_PASSWORD",
-    "KRISTAL_KEY_ALIAS",
-    "KRISTAL_KEY_PASSWORD"
-).all { !System.getenv(it).isNullOrBlank() }
 
 android {
     namespace = "kwz.love2d.launcher"
@@ -40,17 +34,6 @@ android {
         }
     }
 
-    signingConfigs {
-        if (ciSigningConfigured) {
-            create("ciRelease") {
-                storeFile = file(System.getenv("KRISTAL_KEYSTORE_FILE")!!)
-                storePassword = System.getenv("KRISTAL_KEYSTORE_PASSWORD")
-                keyAlias = System.getenv("KRISTAL_KEY_ALIAS")
-                keyPassword = System.getenv("KRISTAL_KEY_PASSWORD")
-            }
-        }
-    }
-
     externalNativeBuild {
         cmake {
             path = file("src/main/cpp/CMakeLists.txt")
@@ -72,11 +55,8 @@ android {
 
     buildTypes {
         release {
-            signingConfig = if (ciSigningConfigured) {
-                signingConfigs.getByName("ciRelease")
-            } else {
-                signingConfigs.getByName("debug")
-            }
+            // Alpha builds use the runner's debug key; reinstall between releases.
+            signingConfig = signingConfigs.getByName("debug")
             isMinifyEnabled = false
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
