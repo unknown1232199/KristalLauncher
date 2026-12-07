@@ -270,7 +270,7 @@ object DeltaruneModManager {
         parser.setFeature(XmlPullParser.FEATURE_PROCESS_NAMESPACES, false)
         parser.setFeature(XmlPullParser.FEATURE_PROCESS_DOCDECL, false)
         val xmlBody = source.removePrefix("\uFEFF")
-            .replace(Regex("""^\\s*<\\?xml[^?]*\\?>""", RegexOption.IGNORE_CASE), "")
+            .replace(Regex("""^\s*<\?xml[^?]*\?>""", RegexOption.IGNORE_CASE), "")
             .trim()
         parser.setInput("<modding>$xmlBody</modding>".reader())
         val patches = mutableListOf<Patch>()
