@@ -27,6 +27,8 @@ import java.io.File
 import java.io.FileOutputStream
 import java.util.Locale
 import java.security.MessageDigest
+import org.json.JSONArray
+import org.json.JSONObject
 
 /** DELTARUNE chapter launcher backed by the embedded gmRunner runtime. */
 class DeltaruneLibraryActivity : AppCompatActivity() {
@@ -156,12 +158,22 @@ class DeltaruneLibraryActivity : AppCompatActivity() {
 
     private fun scanSelectedFolder() {
         val uri = selectedRoot ?: return
-        statusView.text = "Analizando todos los capítulos…"
+        val cached = loadCachedChapters(uri)
+        chapters = cached
         resultsContainer.removeAllViews()
+        if (cached.isNotEmpty()) {
+            cached.forEach(::addChapterCard)
+            statusView.text = "Se recuperaron ${cached.size} capítulos guardados. Comprobando cambios…"
+            updateLastSessionButton()
+        } else {
+            statusView.text = "Analizando todos los capítulos…"
+        }
         lifecycleScope.launch {
             try {
                 val result = DeltaruneDataWinReader.scan(this@DeltaruneLibraryActivity, uri)
                 chapters = result.chapters
+                saveCachedChapters(uri, chapters)
+                resultsContainer.removeAllViews()
                 statusView.text = if (chapters.isEmpty()) {
                     "No se encontraron capítulos válidos."
                 } else {
@@ -180,11 +192,68 @@ class DeltaruneLibraryActivity : AppCompatActivity() {
             } catch (error: CancellationException) {
                 throw error
             } catch (error: SecurityException) {
-                statusView.text = "Se perdió el permiso. Volvé a seleccionar la carpeta."
+                statusView.text = if (cached.isNotEmpty()) {
+                    "Se muestran los capítulos guardados, pero Android no permite abrir la carpeta. Volvé a seleccionarla para actualizar."
+                } else "Se perdió el permiso. Volvé a seleccionar la carpeta."
             } catch (error: Exception) {
-                statusView.text = "Error al analizar: ${error.message ?: error.javaClass.simpleName}"
+                statusView.text = if (cached.isNotEmpty()) {
+                    "No se pudo actualizar la carpeta. Se conserva la lista guardada."
+                } else "Error al analizar: ${error.message ?: error.javaClass.simpleName}"
             }
         }
+    }
+
+    private fun saveCachedChapters(rootUri: Uri, items: List<DeltaruneChapter>) {
+        val array = JSONArray()
+        items.forEach { chapter ->
+            array.put(JSONObject().apply {
+                put("title", chapter.title)
+                put("chapterNumber", chapter.chapterNumber ?: JSONObject.NULL)
+                put("folderName", chapter.folderName)
+                put("dataFileName", chapter.dataFileName)
+                put("dataUri", chapter.dataUri.toString())
+                put("sizeBytes", chapter.sizeBytes)
+                put("formSizeBytes", chapter.formSizeBytes)
+                put("chunkNames", JSONArray(chapter.chunkNames))
+                put("hasBytecode", chapter.hasBytecode)
+                put("pathNames", JSONArray(chapter.pathNames))
+            })
+        }
+        getSharedPreferences(PREFS, MODE_PRIVATE).edit()
+            .putString(KEY_SCAN_ROOT_URI, rootUri.toString())
+            .putString(KEY_SCAN_CACHE, array.toString())
+            .apply()
+    }
+
+    private fun loadCachedChapters(rootUri: Uri): List<DeltaruneChapter> {
+        val prefs = getSharedPreferences(PREFS, MODE_PRIVATE)
+        if (prefs.getString(KEY_SCAN_ROOT_URI, null) != rootUri.toString()) return emptyList()
+        val raw = prefs.getString(KEY_SCAN_CACHE, null) ?: return emptyList()
+        return runCatching {
+            val array = JSONArray(raw)
+            List(array.length()) { index ->
+                val item = array.getJSONObject(index)
+                val number = item.opt("chapterNumber").let {
+                    if (it == null || it == JSONObject.NULL) null else (it as Number).toInt()
+                }
+                DeltaruneChapter(
+                    title = item.getString("title"),
+                    chapterNumber = number,
+                    folderName = item.getString("folderName"),
+                    dataFileName = item.getString("dataFileName"),
+                    dataUri = Uri.parse(item.getString("dataUri")),
+                    sizeBytes = item.getLong("sizeBytes"),
+                    formSizeBytes = item.getLong("formSizeBytes"),
+                    chunkNames = item.getJSONArray("chunkNames").let { values ->
+                        List(values.length()) { values.getString(it) }
+                    },
+                    hasBytecode = item.getBoolean("hasBytecode"),
+                    pathNames = item.getJSONArray("pathNames").let { values ->
+                        List(values.length()) { values.getString(it) }
+                    }
+                )
+            }
+        }.getOrDefault(emptyList())
     }
 
     private fun updateLastSessionButton() {
@@ -397,5 +466,7 @@ class DeltaruneLibraryActivity : AppCompatActivity() {
         private const val KEY_ROOT_URI = "selected_root_uri"
         private const val KEY_LAST_CHAPTER_URI = "last_chapter_uri"
         private const val KEY_LAST_CHAPTER_TITLE = "last_chapter_title"
+        private const val KEY_SCAN_ROOT_URI = "scan_cache_root_uri"
+        private const val KEY_SCAN_CACHE = "scan_cache_json"
     }
 }
