@@ -341,21 +341,36 @@ class DeltaruneLibraryActivity : AppCompatActivity() {
     }
 
     private fun copyChapterTree(rootUri: Uri, chapter: DeltaruneChapter): File {
-        var source = DocumentFile.fromTreeUri(this, rootUri)
-            ?: error("No se puede abrir la carpeta seleccionada")
-        chapter.pathNames.forEach { segment ->
-            source = source.findFile(segment) ?: error("No se encontró la carpeta $segment")
-        }
-        require(source.isDirectory) { "La carpeta del capítulo no es válida" }
-
         val base = File(getExternalFilesDir(null) ?: filesDir, "gmrunner")
         if (!base.exists() && !base.mkdirs()) error("No se pudo crear la carpeta del motor")
         val folderName = chapter.chapterNumber?.let { "Chapter$it" }
             ?: chapter.folderName.replace(Regex("[^A-Za-z0-9._-]"), "_").ifBlank { "Game" }
         val destination = File(base, folderName)
         val marker = File(base, ".$folderName.mods-state")
-        val signature = chapterWorkSignature(rootUri, source, chapter)
+        val prefs = getSharedPreferences(PREFS, MODE_PRIVATE)
+        val preparedKey = preparedSignatureKey(rootUri, folderName)
         val readyData = File(destination, chapter.dataFileName)
+
+        val source = runCatching {
+            var folder = DocumentFile.fromTreeUri(this, rootUri)
+                ?: error("Android no pudo abrir la carpeta seleccionada")
+            chapter.pathNames.forEach { segment ->
+                folder = folder.findFile(segment) ?: error("No se encontró la carpeta $segment")
+            }
+            require(folder.isDirectory) { "La carpeta del capítulo no es válida" }
+            folder
+        }.getOrNull()
+
+        if (source == null) {
+            val savedSignature = prefs.getString(preparedKey, null)
+            if (destination.isDirectory && readyData.isFile && marker.isFile &&
+                !savedSignature.isNullOrBlank() &&
+                runCatching { marker.readText() == savedSignature }.getOrDefault(false)
+            ) return destination
+            error("No se pudo abrir la carpeta original y no hay una copia preparada válida. Volvé a seleccionar la carpeta de DELTARUNE.")
+        }
+
+        val signature = chapterWorkSignature(rootUri, source, chapter)
         if (destination.isDirectory && readyData.isFile && marker.isFile &&
             runCatching { marker.readText() == signature }.getOrDefault(false)
         ) return destination
@@ -386,12 +401,22 @@ class DeltaruneLibraryActivity : AppCompatActivity() {
                 }
             }
             marker.writeText(signature)
+            check(prefs.edit().putString(preparedKey, signature).commit()) {
+                "No se pudo guardar el estado de la copia preparada."
+            }
         } catch (error: Exception) {
             destination.deleteRecursively()
             marker.delete()
+            prefs.edit().remove(preparedKey).apply()
             throw error
         }
         return destination
+    }
+
+    private fun preparedSignatureKey(rootUri: Uri, folderName: String): String {
+        val value = "$rootUri|$folderName".toByteArray(Charsets.UTF_8)
+        val digest = MessageDigest.getInstance("SHA-256").digest(value)
+        return "prepared:" + digest.joinToString("") { "%02x".format(it) }
     }
 
     private fun chapterWorkSignature(rootUri: Uri, source: DocumentFile, chapter: DeltaruneChapter): String {
