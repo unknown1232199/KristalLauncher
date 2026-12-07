@@ -371,14 +371,20 @@ class DeltaruneLibraryActivity : AppCompatActivity() {
             if (destination.isDirectory && readyData.isFile && marker.isFile &&
                 !savedSignature.isNullOrBlank() &&
                 runCatching { marker.readText() == savedSignature }.getOrDefault(false)
-            ) return destination
+            ) {
+                ensureGamepadConfig(destination)
+                return destination
+            }
             error("No se pudo abrir la carpeta original y no hay una copia preparada válida. Volvé a seleccionar la carpeta de DELTARUNE.")
         }
 
         val signature = chapterWorkSignature(rootUri, source, chapter)
         if (destination.isDirectory && readyData.isFile && marker.isFile &&
             runCatching { marker.readText() == signature }.getOrDefault(false)
-        ) return destination
+        ) {
+            ensureGamepadConfig(destination)
+            return destination
+        }
 
         if (destination.exists() && !destination.deleteRecursively()) {
             error("No se pudo limpiar la copia anterior")
@@ -405,6 +411,7 @@ class DeltaruneLibraryActivity : AppCompatActivity() {
                     "El mod dejó un data.win incompatible. Se descartó la copia de trabajo."
                 }
             }
+            ensureGamepadConfig(destination)
             marker.writeText(signature)
             check(prefs.edit().putString(preparedKey, signature).commit()) {
                 "No se pudo guardar el estado de la copia preparada."
@@ -416,6 +423,28 @@ class DeltaruneLibraryActivity : AppCompatActivity() {
             throw error
         }
         return destination
+    }
+
+    private fun ensureGamepadConfig(gameDirectory: File) {
+        val config = File(gameDirectory, "gmrunner.ini")
+        if (config.isFile) return
+
+        config.writeText(
+            """
+            # KristalLauncher default touchscreen controls for DELTARUNE.
+            touch_controls = on
+            map_a = gp_face1 Z
+            map_b = gp_face2 X
+            map_x = gp_face3 vk_shift
+            map_y = gp_face4 C
+            map_up = gp_padu vk_up
+            map_down = gp_padd vk_down
+            map_left = gp_padl vk_left
+            map_right = gp_padr vk_right
+            map_start = gp_start vk_enter
+            map_select = gp_select vk_escape
+            """.trimIndent() + "\n"
+        )
     }
 
     private fun preparedSignatureKey(rootUri: Uri, folderName: String): String {
