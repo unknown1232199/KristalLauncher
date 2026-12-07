@@ -212,7 +212,13 @@ object DeltaruneModManager {
     private fun inferPatchTarget(path: String): String {
         val withoutPatchExtension = path.replace(Regex("""(?i)\.(xdelta|vcdiff|g3mpatch|csx)$"""), "")
         val fileName = withoutPatchExtension.substringAfterLast('/')
-        if (fileName.equals("data.win", true)) return withoutPatchExtension
+
+        // A patch named "sprite.png.xdelta" targets sprite.png, not data.win.
+        // This also keeps chapter-specific visual/audio assets in their own paths.
+        if (fileName.equals("data.win", true) || fileName.contains('.')) {
+            return withoutPatchExtension
+        }
+
         val segments = withoutPatchExtension.replace('\\', '/').split('/')
         val chapterIndex = segments.indexOfFirst {
             Regex("""chapter\s*[_-]?\d+(?:_windows)?""", RegexOption.IGNORE_CASE).matches(it)
