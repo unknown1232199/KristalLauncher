@@ -13,5 +13,8 @@ object XdeltaNative {
         return nativeApplyPatch(patchPath, sourcePath, outputPath)
     }
 
+    fun lastError(): String = if (libraryLoaded) nativeGetLastError() else "La biblioteca Xdelta no está cargada."
+
     private external fun nativeApplyPatch(patchPath: String, sourcePath: String, outputPath: String): Int
+    private external fun nativeGetLastError(): String
 }
