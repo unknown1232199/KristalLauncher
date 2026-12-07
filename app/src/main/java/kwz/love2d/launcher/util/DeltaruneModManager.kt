@@ -124,7 +124,11 @@ object DeltaruneModManager {
                 patchFile.absolutePath, target.absolutePath, outputFile.absolutePath
             )
             require(result == 0 && outputFile.isFile && outputFile.length() > 0L) {
-                "Xdelta falló (código $result). El archivo original de trabajo se conservó."
+                if (result == -100) {
+                    "La biblioteca Xdelta de Android no está disponible en esta compilación."
+                } else {
+                    "Xdelta falló (código $result). El archivo base se conservó."
+                }
             }
             require(target.renameTo(backupFile)) { "No se pudo proteger el archivo base antes del reemplazo." }
             if (!outputFile.renameTo(target)) {

@@ -101,7 +101,7 @@ cleanup:
 }
 
 JNIEXPORT jint JNICALL
-Java_kwz_love2d_launcher_util_XdeltaNative_applyPatch(
+Java_kwz_love2d_launcher_util_XdeltaNative_nativeApplyPatch(
         JNIEnv *env, jobject instance, jstring patch_path,
         jstring source_path, jstring output_path) {
     const char *patch_name = (*env)->GetStringUTFChars(env, patch_path, NULL);
