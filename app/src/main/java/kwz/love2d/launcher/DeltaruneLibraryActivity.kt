@@ -427,22 +427,23 @@ class DeltaruneLibraryActivity : AppCompatActivity() {
 
     private fun ensureGamepadConfig(gameDirectory: File) {
         val config = File(gameDirectory, "gmrunner.ini")
-        if (config.isFile) return
+        val marker = "# KristalLauncher touchscreen defaults"
+
+        if (config.isFile) {
+            val existing = config.readText()
+            if (!existing.startsWith(marker)) {
+                if (!Regex("(?m)^\\s*touch_controls\\s*=").containsMatchIn(existing)) {
+                    config.appendText("\\ntouch_controls = on\\n")
+                }
+                return
+            }
+        }
 
         config.writeText(
             """
-            # KristalLauncher default touchscreen controls for DELTARUNE.
+            # KristalLauncher touchscreen defaults
+            # Keep GMRunner's per-game key detection enabled for movement.
             touch_controls = on
-            map_a = gp_face1 Z
-            map_b = gp_face2 X
-            map_x = gp_face3 vk_shift
-            map_y = gp_face4 C
-            map_up = gp_padu vk_up
-            map_down = gp_padd vk_down
-            map_left = gp_padl vk_left
-            map_right = gp_padr vk_right
-            map_start = gp_start vk_enter
-            map_select = gp_select vk_escape
             """.trimIndent() + "\n"
         )
     }
