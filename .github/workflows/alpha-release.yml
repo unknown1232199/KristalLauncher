@@ -18,7 +18,7 @@ env:
 
 jobs:
   build-and-release:
-    name: Build, sign and publish Android update
+    name: Build and publish Android update
     runs-on: ubuntu-latest
     steps:
       - name: Check out source
@@ -58,28 +58,12 @@ jobs:
           gradle-version: "8.13"
           validate-wrappers: false
 
-      - name: Prepare persistent APK signing key
-        env:
-          KEYSTORE_BASE64: ${{ secrets.KRISTAL_KEYSTORE_BASE64 }}
-        run: |
-          if [ -z "$KEYSTORE_BASE64" ]; then
-            echo "::error::Missing KRISTAL_KEYSTORE_BASE64. Configure the four KRISTAL signing secrets before building update APKs."
-            exit 1
-          fi
-          echo "$KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/kristal-release.jks"
-          test -s "$RUNNER_TEMP/kristal-release.jks"
-
-      - name: Build signed APK
-        env:
-          KRISTAL_KEYSTORE_FILE: ${{ runner.temp }}/kristal-release.jks
-          KRISTAL_KEYSTORE_PASSWORD: ${{ secrets.KRISTAL_KEYSTORE_PASSWORD }}
-          KRISTAL_KEY_ALIAS: ${{ secrets.KRISTAL_KEY_ALIAS }}
-          KRISTAL_KEY_PASSWORD: ${{ secrets.KRISTAL_KEY_PASSWORD }}
+      - name: Build APK
         run: |
           gradle --no-daemon :app:assembleRelease
           cp app/build/outputs/apk/release/app-release.apk "KristalLauncher-v${APP_VERSION}-release.apk"
 
-      - name: Upload signed APK
+      - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
           name: KristalLauncher-${{ env.APP_VERSION }}
